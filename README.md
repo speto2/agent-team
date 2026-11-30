@@ -109,7 +109,7 @@ All active checks (C1–C5, C7–C10) must pass:
 | C3 | `description:` starts with `Use when` and contains `/agent-team`. |
 | C4 | The frontmatter has `disable-model-invocation: true`. |
 | C5 | The frontmatter is at most 1024 characters. |
-| C7 | `SKILL.md` contains no host tool names or host-specific strings. |
-| C8 | `SKILL.md` links `references/host-mapping.md`. |
-| C9 | `SKILL.md` contains the usage line, the plan table header, the `Role: <name>` heading and all five report labels. |
-| C10 | `host-mapping.md` lists every capability phrase and its Claude Code and `agy` tool names. |
+| C6 | `SKILL.md` contains no host tool names or host-specific strings. |
+| C7 | `SKILL.md` links `references/host-mapping.md`. |
+| C8 | `SKILL.md` contains the usage line, the plan table header, the `Role: <name>` heading and all five report labels. |
+| C9 | `host-mapping.md` lists every capability phrase and its Claude Code and `agy` tool names. |
