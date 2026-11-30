@@ -33,9 +33,10 @@ ln -s "$(pwd)/skills/agent-team" "$HOME/.gemini/config/skills/agent-team"
 ## Usage
 
 ```
-Usage: /agent-team <goal> [roles: <role>, <role>, ...]
+Usage: /agent-team <goal> [roles: <role>, <role>, ...] [model: <model> [<effort>]]
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording
+  model  optional, last; a model and optional effort the host accepts, for every subagent
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -44,9 +45,10 @@ Examples:
 ```
 /agent-team add input validation to the signup form
 /agent-team fix the failing date test roles: researcher, implementer, reviewer
+/agent-team fix the failing date test model: haiku high
 ```
 
-The first command lets the coordinator pick the roles. The second uses exactly the three roles named.
+The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort.
 
 ## Configuration
 
@@ -56,7 +58,10 @@ The skill has no config file. Its behavior is set by the command text and the sk
 |---|---|
 | No `roles:` | The coordinator picks 2–5 roles that fit the goal. |
 | `roles: a, b, c` | The team uses every listed role, as written, and adds none. The text is split at the last ` roles:`. Each item is trimmed. Empty items and duplicates are dropped, and first-seen order is kept. |
+| No `model:` | Subagents use the environment default: your host settings and your own instructions. |
+| `model: <model> [<effort>]` | Every subagent, read-only ones included, uses that model, and that effort if given. `model:` comes last. Allowed values per host are in [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md). Plain words such as "use haiku high for the subagents" also work. The team plan prints a `Model:` line. |
 | Empty goal or empty role list | The skill prints the usage block and stops. |
+| Unknown model or effort | The skill prints the usage block and the values allowed on this host, then stops. |
 
 Other behavior:
 
