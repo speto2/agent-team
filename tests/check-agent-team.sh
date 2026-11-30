@@ -29,6 +29,7 @@ k6=(
 k1=(
   'start a subagent' 'start a read-only subagent' 'message a subagent' 'run a shell command'
   'read a file' 'write a file' 'edit a file' 'ask the user' 'track steps'
+  'set a subagent model' 'set a subagent effort'
 )
 # K7: required in host-mapping.md
 k7=(
@@ -37,6 +38,7 @@ k7=(
   '`Bash`' '`Read`' '`Write`' '`Edit`' 'AskUserQuestion' 'invoke_subagent'
   'TypeName: self' 'TypeName: research' 'send_message' 'run_command' 'read_file'
   'write_file' 'edit_file' 'ask_question' 'update_steps'
+  '`model`' '`effort`' '`haiku`, `sonnet`, `opus`, `fable`' '`low`, `medium`, `high`, `xhigh`, `max`'
 )
 # K3 start, K4 literals, K5 headings in order
 c9=(

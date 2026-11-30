@@ -6,6 +6,8 @@ Tool names for each capability phrase used in SKILL.md.
 |---|---|---|
 | start a subagent | `Agent`, `subagent_type: general-purpose` | `invoke_subagent`, `TypeName: self` |
 | start a read-only subagent | `Agent`, `subagent_type: Explore` | `invoke_subagent`, `TypeName: research` |
+| set a subagent model | `Agent`, `model` | unverified: none known; treat as cannot set |
+| set a subagent effort | `Agent`, `effort` | unverified: none known; treat as cannot set |
 | message a subagent | `SendMessage` | `send_message` |
 | run a shell command | `Bash` | `run_command` |
 | read a file | `Read` | `read_file` |
@@ -15,6 +17,14 @@ Tool names for each capability phrase used in SKILL.md.
 | track steps | unverified: check the live tool list; if none, keep the list in the coordinator's messages | `update_steps` |
 
 `write_to_file` is stale; do not use it. Use `write_file`.
+
+## Model and effort values
+
+Values the `model:` spec accepts, per host (listed here because `|` breaks table cells).
+
+- Claude Code model: `haiku`, `sonnet`, `opus`, `fable`.
+- Claude Code effort: `low`, `medium`, `high`, `xhigh`, `max`.
+- agy: unverified; treat as unable to set a model or effort.
 
 ## Parallel starts
 
