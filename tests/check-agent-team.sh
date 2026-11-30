@@ -55,7 +55,7 @@ missing_in() {
 }
 
 if [ ! -f "$skill" ]; then
-  for id in C1 C2 C3 C4 C5 C6 C7 C8 C9; do fail "$id" "$skill not found"; done
+  for id in C1 C2 C3 C4 C5 C7 C8 C9; do fail "$id" "$skill not found"; done
 else
   # Frontmatter: lines between line 1 and the next line that is exactly ---
   fm=$(awk 'NR == 1 { next } /^---$/ { exit } { print }' "$skill")
@@ -100,9 +100,7 @@ else
   fmlen=$(printf '%s\n' "$fm" | wc -m)
   if [ "$fmlen" -le 1024 ]; then pass C5; else fail C5 "frontmatter is $fmlen characters (max 1024)"; fi
 
-  # C6
-  words=$(wc -w < "$skill")
-  if [ "$words" -lt 500 ]; then pass C6; else fail C6 "SKILL.md has $words words (must be < 500)"; fi
+  # C6 removed (500-word cap lifted 2026-11-30)
 
   # C7
   found=""

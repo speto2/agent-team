@@ -1,16 +1,34 @@
 # agent-team
 
-A skill that runs a small team of agents on one goal. It works in Claude Code and in Antigravity (`agy`).
+A slash-command skill that has a small, coordinated team of agents complete one goal. It works in [Claude Code](https://claude.com/claude-code) and in Antigravity (`agy`).
 
-You type `/agent-team <goal>`. The skill acts as coordinator. It:
+You type `/agent-team <goal>`. The skill acts as coordinator:
 
 1. Prints a team plan table (`| Role | Task | Output |`).
-2. Starts one subagent per role. With no roles given it picks 2-5. With `roles:` it uses exactly those.
-3. Joins the outputs and runs a verification step.
+2. Starts one subagent per role, running independent roles in parallel.
+3. Merges the outputs, resolves conflicts and runs a verification step.
 4. Prints a final report with five bold labels: **Result**, **Roles**, **Conflicts resolved**, **Verification**, **Unverified, failed or left**.
 
-If the host cannot start subagents, the skill does each role itself under a `Role: <name>` heading.
-The skill is slash-only (`disable-model-invocation: true`). It never runs unless you type it.
+## Installation
+
+Clone the repository and link the skill folder into your host's skills directory. Run the link commands from the repository root, and keep the quotes: they protect paths that contain spaces.
+
+```bash
+git clone https://github.com/speto2/agent-team.git
+cd agent-team
+```
+
+**Claude Code**
+
+```bash
+test ! -e ~/.claude/skills/agent-team && ln -s "$(pwd)/skills/agent-team" ~/.claude/skills/agent-team
+```
+
+**Antigravity (`agy`)**
+
+```bash
+ln -s "$(pwd)/skills/agent-team" "$HOME/.gemini/config/skills/agent-team"
+```
 
 ## Usage
 
@@ -21,56 +39,77 @@ Usage: /agent-team <goal> [roles: <role>, <role>, ...]
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
-## Files
+Examples:
 
-- `skills/agent-team/SKILL.md` - the skill. Host-agnostic.
-- `skills/agent-team/references/host-mapping.md` - maps each capability to the Claude Code and agy tool name.
-- `tests/check-agent-team.sh` - static check, rules C1-C10.
-- `PLAN.md` - the full build plan, plus the Checkpoint Log, Resume State and Proof Log.
-- `docs/01..06-*.md` - the original plan parts. Kept unchanged as test fixtures. Do not edit them.
-
-## Install
-
-Quote the path (it contains a space).
-
-agy (done):
-
-```bash
-ln -s "/home/ty/Documents/Agent Team/skills/agent-team" "$HOME/.gemini/config/skills/agent-team"
+```
+/agent-team add input validation to the signup form
+/agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
-Claude Code (done 2026-11-30, step D1 in PLAN.md):
+The first command lets the coordinator pick the roles. The second uses exactly the three roles named.
 
-```bash
-test ! -e ~/.claude/skills/agent-team && ln -s "/home/ty/Documents/Agent Team/skills/agent-team" ~/.claude/skills/agent-team
+## Configuration
+
+The skill has no config file. Its behavior is set by the command text and the skill files.
+
+| Option | Behavior |
+|---|---|
+| No `roles:` | The coordinator picks 2–5 roles that fit the goal. |
+| `roles: a, b, c` | The team uses every listed role, as written, and adds none. The text is split at the last ` roles:`. Each item is trimmed. Empty items and duplicates are dropped, and first-seen order is kept. |
+| Empty goal or empty role list | The skill prints the usage block and stops. |
+
+Other behavior:
+
+- **Slash-only.** `disable-model-invocation: true` in the frontmatter means the skill runs only when you type `/agent-team`.
+- **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it.
+- **Fallback.** If the host cannot start subagents, the coordinator does each role itself, in plan order, under a `Role: <name>` heading. The plan and the report stay the same.
+- **Limits.** One team per run, no nested teams, no per-role model or effort, and nothing kept between runs.
+- **Host tools.** `SKILL.md` uses capability phrases only. [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md) maps each phrase to its Claude Code and `agy` tool name.
+
+## Project structure
+
+```
+skills/agent-team/
+├── SKILL.md                    # the skill (host-agnostic)
+└── references/
+    └── host-mapping.md         # capability to tool name, per host
+tests/
+└── check-agent-team.sh         # static check, rules C1–C10
 ```
 
-The D1 check command is in PLAN.md, Part 4, section D1.
+## Status
 
-## Testing
+v1 is not fully verified yet. Both hosts were tested, but `SKILL.md` changed on 2026-11-30 and the `agy` checks have not been re-run since.
 
-Static check (read-only; exit 0 pass, 1 fail, 2 usage error):
+Known limitations:
+
+- Parallel subagent starts on `agy` are unverified.
+- The Claude Code tool for step tracking is unverified. Without one, the coordinator keeps the step list in its messages.
+- Global style rules that compress output can hide the team plan. If the plan does not print, turn those rules off for `/agent-team` runs.
+
+## Contributing
+
+Issues and pull requests are welcome. When you edit `SKILL.md`:
+
+- Do not put host tool names in it. Add them to `references/host-mapping.md` instead.
+- Keep the five report labels and their order.
+
+Run the static check after every change. It is read-only. It exits `0` when all checks pass, `1` when any fails, and `2` on a usage error.
 
 ```bash
 bash tests/check-agent-team.sh skills/agent-team
-bash tests/check-agent-team.sh "$HOME/.gemini/config/skills/agent-team"   # installed link
 ```
 
-Live agy checks are prose one-liners in PLAN.md, not a script yet. See Part 4 CP2 (check command) and Part 6 section 2b. Do not copy them here.
+All active checks (C1–C5, C7–C10) must pass:
 
-## Status (2026-11-30, from PLAN.md logs)
-
-- CP1 pass. CP2 fail (agy printed `###` headings). CP3 pass after the fix. The agy side is tested.
-- D1 done: Claude Code link in place, D1a pass. D2 pass (subagents on Claude Code). D3 pass (fallback on Claude Code).
-- `SKILL.md` gained one line on 2026-11-30 (print the plan, and the fallback role headings, as visible text). The agy checks have not been re-run since.
-- Claude Code needs the global `CLAUDE.md` line that keeps caveman out of `/agent-team` runs; with caveman on, the plan did not print.
-- Open: agy re-run after the edit, AC10 live mutation, M-AC11, interactive checks M2-M5, DoD row 1.
-- So v1 is not done.
-- No git yet. The owner chose to wait until v1 is verified.
-
-## Editing SKILL.md
-
-- Keep it under 500 words.
-- Do not put host tool names in it (rule K6). They belong in `host-mapping.md`.
-- Keep the five report labels and their order.
-- After any edit, re-run `bash tests/check-agent-team.sh skills/agent-team`. All of C1-C10 must pass.
+| Check | What it verifies |
+|---|---|
+| C1 | `SKILL.md` opens with a `---` frontmatter block. |
+| C2 | The frontmatter has `name: agent-team`, and the folder is named `agent-team`. |
+| C3 | `description:` starts with `Use when` and contains `/agent-team`. |
+| C4 | The frontmatter has `disable-model-invocation: true`. |
+| C5 | The frontmatter is at most 1024 characters. |
+| C7 | `SKILL.md` contains no host tool names or host-specific strings. |
+| C8 | `SKILL.md` links `references/host-mapping.md`. |
+| C9 | `SKILL.md` contains the usage line, the plan table header, the `Role: <name>` heading and all five report labels. |
+| C10 | `host-mapping.md` lists every capability phrase and its Claude Code and `agy` tool names. |
