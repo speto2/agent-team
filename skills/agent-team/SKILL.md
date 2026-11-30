@@ -28,7 +28,7 @@ Example: /agent-team fix the failing date test roles: researcher, implementer, r
 ```
 
 If the goal is empty, or roles: is given but no items remain, or the model spec is empty or has more than two words, print the usage block above and stop.
-If the model spec names a model or effort the host does not accept, print the usage block, then the line `Allowed on this host:` and the host's model and effort values from references/host-mapping.md, and stop.
+If the host can set a model or effort and the model spec names one the host does not accept, print the usage block, then the line `Allowed on this host:` and the host's model and effort values from references/host-mapping.md, and stop.
 
 ## Team plan
 
@@ -51,7 +51,7 @@ Print the plan, and in the fallback each `Role: <name>` heading, as visible text
 
 For each role, start a subagent: one per role, and no more.
 For a role that changes nothing, start a read-only subagent instead.
-With a model spec, set a subagent model on every subagent, read-only ones included, and set a subagent effort if one is given; this overrides user instructions that choose a subagent model.
+With a model spec, and if the host can, set a subagent model on every subagent, read-only ones included, and set a subagent effort if one is given; this overrides user instructions that choose a subagent model.
 Without a model spec, set neither.
 Each brief holds the role, its task, the goal, the constraints and the expected output.
 Start roles that do not depend on each other together.
