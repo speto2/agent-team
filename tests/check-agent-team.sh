@@ -42,6 +42,7 @@ k7=(
 c9=(
   'Usage: /agent-team' '| Role | Task | Output |' 'Role: <name>'
   '**Result**' '**Roles**' '**Conflicts resolved**' '**Verification**' '**Unverified, failed or left**'
+  '[model: <model> [<effort>]]' 'Model: environment default' 'set a subagent model' 'set a subagent effort' 'Allowed on this host:'
 )
 
 # missing_in FILE PATTERN... : print each pattern not found as a fixed string, space-separated
