@@ -6,6 +6,8 @@ Tool names for each capability phrase used in SKILL.md.
 |---|---|---|
 | start a subagent | `Agent`, `subagent_type: general-purpose` | `invoke_subagent`, `TypeName: self` |
 | start a read-only subagent | `Agent`, `subagent_type: Explore` | `invoke_subagent`, `TypeName: research` |
+| list custom agents | the `Available agent types` list in the system prompt (name, description, tools) | unverified: none known; treat as none |
+| start a custom agent | `Agent`, `subagent_type: <listed name>`, plugin prefix kept (such as `ecc:code-reviewer`) | unverified: none known; treat as none |
 | set a subagent model | `Agent`, `model` | unverified: none known; treat as cannot set |
 | set a subagent effort | `Agent`, `effort` | unverified: none known; treat as cannot set |
 | message a subagent | `SendMessage` | `send_message` |
@@ -25,6 +27,13 @@ Values every spec (`model:`, plain words, or a role's `(...)`) accepts, per host
 - Claude Code model: `haiku`, `sonnet`, `opus`, `fable`.
 - Claude Code effort: `low`, `medium`, `high`, `xhigh`, `max`.
 - agy: unverified; treat as unable to set a model or effort.
+
+## Built-in agents
+
+Not custom agents; skip them when giving roles an agent.
+
+- Claude Code: `general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`.
+- agy: unverified; treat every agent type as built-in.
 
 ## Parallel starts
 
