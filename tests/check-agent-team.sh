@@ -39,13 +39,29 @@ k7=(
   'TypeName: self' 'TypeName: research' 'send_message' 'run_command' 'read_file'
   'write_file' 'edit_file' 'ask_question' 'update_steps'
   '`model`' '`effort`' '`haiku`, `sonnet`, `opus`, `fable`' '`low`, `medium`, `high`, `xhigh`, `max`'
+  'accepts any listed model, optionally followed by any listed effort'
+  '`model` | unverified: none known; treat as cannot set' '`effort` | unverified: none known; treat as cannot set'
 )
 # K3 start, K4 literals, K5 headings in order
 c9=(
-  'Usage: /agent-team' '| Role | Task | Output |' 'Role: <name>'
+  'Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]' '| Role | Model | Task | Output |' 'Role: <name>'
   '**Result**' '**Roles**' '**Conflicts resolved**' '**Verification**' '**Unverified, failed or left**'
-  '[model: <model> [<effort>]]' 'Model: environment default' 'set a subagent model' 'set a subagent effort' 'Allowed on this host:'
-  'If the host can set a model or effort and the model spec names'
+  '`<model>, effort <effort>`' '`environment default` when nothing sets a model' 'Append `(ignored: host cannot set it)` to a cell that names a model'
+  'set a subagent model on every subagent from its row' 'set a subagent effort when its row has one' 'Allowed on this host:'
+  'A row with `environment default` sets neither.' 'in this order: its own spec, the model spec'
+  'A spec counts as a whole' 'only when the host can set a model and not in the fallback'
+  'If an item ends in `(...)`, the text inside is that role' 'keeping the first-seen order and the first item'
+  'a role item has a spec but no name' 'the plain-words spec, effort included, is dropped'
+  'split it at the last ` model:`' 'has more than two words'
+  'a first word that is not one of its models' 'a model and optional effort from references/host-mapping.md'
+  'If the host can set a model or effort and a spec has'
+  'Allowed values:' 'Goal: <goal>'
+  'Before the roles split, remove that plain-words phrase wherever it appears' 'even when ` model:` gives the spec'
+  'Per-role models go in roles:, for example roles: reviewer (<model>).' 'clearly ask only some of the subagents'
+  'give a spec of that effort alone' 'close to a listed model name'
+  'and the text before is the goal'
+  'match every listed value case-insensitively' 'pass and print each value as written there'
+  'is not a model listed for any host' 'it has a second word that is not an effort listed there'
 )
 
 # missing_in FILE PATTERN... : print each pattern not found as a fixed string, space-separated
@@ -122,6 +138,10 @@ else
 
   # C9
   miss=$(missing_in "$skill" "${c9[@]}")
+  # plain-words removal must come before the roles split
+  pw=$(grep -nF -- 'remove that plain-words phrase' "$skill" | head -n 1 | cut -d: -f1)
+  rs=$(grep -nF -- 'split it at the last ` roles:`' "$skill" | head -n 1 | cut -d: -f1)
+  if [ -n "$pw" ] && [ -n "$rs" ] && [ "$pw" -ge "$rs" ]; then miss="$miss [plain-words removal after roles split]"; fi
   if [ -z "$miss" ]; then pass C9; else fail C9 "missing:$miss"; fi
 fi
 

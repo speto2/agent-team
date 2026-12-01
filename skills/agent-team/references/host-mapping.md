@@ -20,7 +20,7 @@ Tool names for each capability phrase used in SKILL.md.
 
 ## Model and effort values
 
-Values the `model:` spec accepts, per host (listed here because `|` breaks table cells).
+Values every spec (`model:`, plain words, or a role's `(...)`) accepts, per host (listed here because `|` breaks table cells). A host that cannot set a model or effort accepts any listed model, optionally followed by any listed effort, and ignores them.
 
 - Claude Code model: `haiku`, `sonnet`, `opus`, `fable`.
 - Claude Code effort: `low`, `medium`, `high`, `xhigh`, `max`.

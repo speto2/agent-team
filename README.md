@@ -33,10 +33,10 @@ ln -s "$(pwd)/skills/agent-team" "$HOME/.gemini/config/skills/agent-team"
 ## Usage
 
 ```
-Usage: /agent-team <goal> [roles: <role>, <role>, ...] [model: <model> [<effort>]]
+Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]
   goal   what the team must finish (required)
-  roles  optional; the team uses exactly these roles, in this wording
-  model  optional, last; a model and optional effort the host accepts, for every subagent
+  roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
+  model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -46,9 +46,10 @@ Examples:
 /agent-team add input validation to the signup form
 /agent-team fix the failing date test roles: researcher, implementer, reviewer
 /agent-team fix the failing date test model: haiku high
+/agent-team fix the failing date test roles: researcher (haiku), implementer (opus high), reviewer
 ```
 
-The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort.
+The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort. The fourth runs the researcher on `haiku` and the implementer on `opus` at `high` effort; the reviewer's model comes from your instructions, your host settings or the coordinator.
 
 ## Configuration
 
@@ -57,18 +58,21 @@ The skill has no config file. Its behavior is set by the command text and the sk
 | Option | Behavior |
 |---|---|
 | No `roles:` | The coordinator picks 2–5 roles that fit the goal. |
-| `roles: a, b, c` | The team uses every listed role, as written, and adds none. The text is split at the last ` roles:`. Each item is trimmed. Empty items and duplicates are dropped, and first-seen order is kept. |
-| No `model:` | Subagents use the environment default: your host settings and your own instructions. |
-| `model: <model> [<effort>]` | Every subagent, read-only ones included, uses that model, and that effort if given. `model:` comes last. Allowed values per host are in [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md). Plain words such as "use haiku high for the subagents" also work. The team plan prints a `Model:` line. |
-| Empty goal or empty role list | The skill prints the usage block and stops. |
-| Unknown model or effort | The skill prints the usage block and the values allowed on this host, then stops. |
+| `roles: a, b, c` | The team uses every listed role, with its name as written, and adds none. The text is split at the last ` roles:`. Each item is trimmed. Empty items and duplicates are dropped, and first-seen order is kept. An item may end in `(<model> [<effort>])` to set that role's model, as in `researcher (haiku)`; a duplicate keeps the first item's model. |
+| No `model:` or role model | The skill sets no model for that role. Your own instructions or host settings decide. If they don't, the coordinator may pick a model per role, such as a smaller model for a small role, on hosts that can set one. |
+| `model: <model> [<effort>]` | Every role without its own model, read-only ones included, uses that model, and that effort if given. A role's own model wins and counts as a whole: `roles: a (haiku) model: opus high` runs `a` on `haiku` with no effort. `model:` comes last. Allowed values per host are in [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md). Plain words such as "use haiku high for the subagents" also work: the phrase is removed from the command text and checked like `model:`, misspellings included. If `model:` is also given, the plain-words model and effort are dropped. The team plan shows each role's model in a Model column. |
+| Empty goal, empty role list, a role model with no role name, or an empty model or one of more than two words (`model:` or a role's `(...)`) | The skill prints the usage block and stops. |
+| Plain words asking only some roles to use a model or effort ("have the reviewer use opus") | The skill prints the usage block and `Per-role models go in roles:, for example roles: reviewer (<model>).`, then stops. |
+| Unknown model or effort | Every model given (`model:`, plain words, or a role's `(...)`) is checked the same way. The first word must be a model, and a second word, if given, an effort. An effort with no model (`model: high`, or "use high effort") breaks this rule. On a host that can set a model, a spec that breaks this for that host's values stops the run: the skill prints the usage block and `Allowed on this host:` with that host's values. On a host that cannot set a model, the same rule is checked against every listed model and effort; a spec that breaks it stops the run, and the skill prints the usage block and `Allowed values:` with every listed value. A valid spec on such a host continues. On a host that cannot set a model, and in the fallback, every Model cell that names a model adds `(ignored: host cannot set it)`. |
+
+The skill splits the command at the last ` model:` and the last ` roles:`. If your goal itself contains ` model:` or ` roles:`, reword it, or the text after the keyword is read as a model spec or role list. The team plan prints a `Goal:` line with the goal as parsed, so a cut goal is visible before work starts; the run does not wait, so interrupt it if the goal is wrong. A role name ending in `(...)` is read as a model, so `tester (unit)` stops; reword it.
 
 Other behavior:
 
 - **Slash-only.** `disable-model-invocation: true` in the frontmatter means the skill runs only when you type `/agent-team`.
 - **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it.
 - **Fallback.** If the host cannot start subagents, the coordinator does each role itself, in plan order, under a `Role: <name>` heading. The plan and the report stay the same.
-- **Limits.** One team per run, no nested teams, no per-role model or effort, and nothing kept between runs.
+- **Limits.** One team per run, no nested teams, and nothing kept between runs.
 - **Host tools.** `SKILL.md` uses capability phrases only. [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md) maps each phrase to its Claude Code and `agy` tool name.
 
 ## Project structure
@@ -114,7 +118,7 @@ All active checks (C1–C5, C7–C10) must pass:
 | C3 | `description:` starts with `Use when` and contains `/agent-team`. |
 | C4 | The frontmatter has `disable-model-invocation: true`. |
 | C5 | The frontmatter is at most 1024 characters. |
-| C6 | `SKILL.md` contains no host tool names or host-specific strings. |
-| C7 | `SKILL.md` links `references/host-mapping.md`. |
-| C8 | `SKILL.md` contains the usage line, the plan table header, the `Role: <name>` heading and all five report labels. |
-| C9 | `host-mapping.md` lists every capability phrase and its Claude Code and `agy` tool names. |
+| C7 | `SKILL.md` contains no host tool names or host-specific strings. |
+| C8 | `SKILL.md` links `references/host-mapping.md`. |
+| C9 | `SKILL.md` contains the usage line, the plan table header with its Model column, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. |
+| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the model and effort values, and the rows `agy` treats as cannot set. |
