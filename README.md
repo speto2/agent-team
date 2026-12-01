@@ -84,7 +84,7 @@ skills/agent-team/
 └── references/
     └── host-mapping.md         # capability to tool name, per host
 tests/
-└── check-agent-team.sh         # static check, rules C1–C10
+└── check-agent-team.sh         # static check, rules C1–C5, C7–C10
 ```
 
 ## Status
