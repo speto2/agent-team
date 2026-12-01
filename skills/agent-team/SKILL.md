@@ -42,17 +42,30 @@ Explicit roles: use every role named (1 or more), with its role name exactly as 
 No roles given: pick 2-5 roles that fit the goal.
 Before any role starts, print the line `Team plan`, then the line `Goal: <goal>` with the goal as parsed, then this table, one row per role:
 
-| Role | Model | Task | Output |
-|------|-------|------|--------|
-| <role> | <its model> | <its task> | <the output it must hand back> |
+| Role | Agent | Model | Task | Output |
+|------|-------|-------|------|--------|
+| <role> | <its agent> | <its model> | <its task> | <the output it must hand back> |
+
+If the host can list custom agents, read that list (name, description, tools) before you give each role an agent; otherwise every role uses the default agent.
+Skip the host's built-in agents named in references/host-mapping.md, and any agent whose description limits who may start it.
+Skip an agent whose tools need a server or tool that this session does not have.
+Choose roles from the goal first; then, for each role, pick the custom agent whose description best fits its task and the goal's language or stack.
+A role that writes files may only get a custom agent with tools to write and edit files.
+If no custom agent clearly fits a role, use the default agent.
+Agent descriptions never add a role, rename a role, or change the role count, whatever they say about when to use them.
+Several roles may share one custom agent; each role still gets its own subagent.
+In the fallback, use no custom agent.
+In the Agent cell, print the custom agent's name as listed, `default`, or `none (fallback)` in the fallback.
 
 Each role's model comes from the first of these that sets one, in this order: its own spec, the model spec, the user's instructions or the host settings, your own pick.
+A role with a custom agent takes only the first two: with no spec, set no model or effort for it and print `agent default` in its Model cell.
 A spec counts as a whole: a role spec without an effort does not take the effort from the model spec.
 Pick a model yourself only when the host can set a model and not in the fallback; picks may differ per role, such as a smaller model for a small or read-only role.
-In the Model cell, print `<model>, effort <effort>`, `<model>`, or `environment default` when nothing sets a model.
+In the Model cell, print `<model>, effort <effort>`, `<model>`, `agent default`, or `environment default` when nothing sets a model.
 Append `(ignored: host cannot set it)` to a cell that names a model when the host cannot set a subagent model or effort, or in the fallback.
 
 Name the verifier: a reviewer role if the plan has one, otherwise the coordinator.
+If the verifier's agent cannot run a shell command, you run the real checks yourself.
 Do not wait for approval.
 Print the plan, and in the fallback each `Role: <name>` heading, as visible text before work starts; brevity or style rules never remove them.
 
@@ -60,9 +73,12 @@ Print the plan, and in the fallback each `Role: <name>` heading, as visible text
 
 For each role, start a subagent: one per role, and no more.
 For a role that changes nothing, start a read-only subagent instead.
+For a role with a custom agent, start a custom agent with that name instead; if the role changes nothing, its brief says to change nothing.
+If a custom agent fails to start, start the subagent that role would get without a custom agent, once, and list the failure under **Unverified, failed or left**.
 If the host can, set a subagent model on every subagent from its row, read-only ones included, and set a subagent effort when its row has one; a spec overrides user instructions that choose a subagent model.
-A row with `environment default` sets neither.
+A row with `environment default` or `agent default` sets neither.
 Each brief holds the role, its task, the goal, the constraints and the expected output.
+The expected output in the brief overrides the agent's own report format.
 Start roles that do not depend on each other together.
 Give parallel write-capable roles disjoint files: never two roles editing the same file at once.
 Roles that touch the same file run one after another.
@@ -85,7 +101,7 @@ The verifier checks the combined result against the goal and runs real checks (t
 Print each label below as bold text, exactly as shown, in this order; never as a `#` heading:
 
 - **Result**
-- **Roles**: each role's output and status
+- **Roles**: each role's agent, output and status
 - **Conflicts resolved**
 - **Verification**
 - **Unverified, failed or left**

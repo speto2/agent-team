@@ -30,6 +30,7 @@ k1=(
   'start a subagent' 'start a read-only subagent' 'message a subagent' 'run a shell command'
   'read a file' 'write a file' 'edit a file' 'ask the user' 'track steps'
   'set a subagent model' 'set a subagent effort'
+  'list custom agents' 'start a custom agent'
 )
 # K7: required in host-mapping.md
 k7=(
@@ -41,14 +42,17 @@ k7=(
   '`model`' '`effort`' '`haiku`, `sonnet`, `opus`, `fable`' '`low`, `medium`, `high`, `xhigh`, `max`'
   'accepts any listed model, optionally followed by any listed effort'
   '`model` | unverified: none known; treat as cannot set' '`effort` | unverified: none known; treat as cannot set'
+  'Available agent types' 'subagent_type: <listed name>'
+  '`general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`'
+  'treat every agent type as built-in'
 )
 # K3 start, K4 literals, K5 headings in order
 c9=(
-  'Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]' '| Role | Model | Task | Output |' 'Role: <name>'
+  'Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]' '| Role | Agent | Model | Task | Output |' 'Role: <name>'
   '**Result**' '**Roles**' '**Conflicts resolved**' '**Verification**' '**Unverified, failed or left**'
   '`<model>, effort <effort>`' '`environment default` when nothing sets a model' 'Append `(ignored: host cannot set it)` to a cell that names a model'
   'set a subagent model on every subagent from its row' 'set a subagent effort when its row has one' 'Allowed on this host:'
-  'A row with `environment default` sets neither.' 'in this order: its own spec, the model spec'
+  'A row with `environment default` or `agent default` sets neither.' 'in this order: its own spec, the model spec'
   'A spec counts as a whole' 'only when the host can set a model and not in the fallback'
   'If an item ends in `(...)`, the text inside is that role' 'keeping the first-seen order and the first item'
   'a role item has a spec but no name' 'the plain-words spec, effort included, is dropped'
@@ -62,6 +66,13 @@ c9=(
   'and the text before is the goal'
   'match every listed value case-insensitively' 'pass and print each value as written there'
   'is not a model listed for any host' 'it has a second word that is not an effort listed there'
+  'If the host can list custom agents' 'limits who may start it' 'Choose roles from the goal first'
+  'may only get a custom agent with tools to write and edit files'
+  'cannot run a shell command, you run the real checks yourself'
+  'If no custom agent clearly fits a role, use the default agent.'
+  'never add a role, rename a role' 'In the fallback, use no custom agent.'
+  'takes only the first two' '`agent default`' 'start a custom agent with that name'
+  'overrides the agent' 'fails to start' 'each role'"'"'s agent, output and status'
 )
 
 # missing_in FILE PATTERN... : print each pattern not found as a fixed string, space-separated

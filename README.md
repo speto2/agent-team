@@ -4,8 +4,8 @@ A slash-command skill that has a small, coordinated team of agents complete one 
 
 You type `/agent-team <goal>`. The skill acts as coordinator:
 
-1. Prints a team plan table (`| Role | Task | Output |`).
-2. Starts one subagent per role, running independent roles in parallel.
+1. Prints a team plan table (`| Role | Agent | Model | Task | Output |`).
+2. Starts one subagent per role, running independent roles in parallel. A role gets a fitting custom agent from the session (for example one added by a plugin) when there is one.
 3. Merges the outputs, resolves conflicts and runs a verification step.
 4. Prints a final report with five bold labels: **Result**, **Roles**, **Conflicts resolved**, **Verification**, **Unverified, failed or left**.
 
@@ -49,7 +49,7 @@ Examples:
 /agent-team fix the failing date test roles: researcher (haiku), implementer (opus high), reviewer
 ```
 
-The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort. The fourth runs the researcher on `haiku` and the implementer on `opus` at `high` effort; the reviewer's model comes from your instructions, your host settings or the coordinator.
+The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort. The fourth runs the researcher on `haiku` and the implementer on `opus` at `high` effort; the reviewer's model comes from your instructions, your host settings or the coordinator, or, if the reviewer gets a custom agent, from that agent (`agent default`).
 
 ## Configuration
 
@@ -59,7 +59,7 @@ The skill has no config file. Its behavior is set by the command text and the sk
 |---|---|
 | No `roles:` | The coordinator picks 2–5 roles that fit the goal. |
 | `roles: a, b, c` | The team uses every listed role, with its name as written, and adds none. The text is split at the last ` roles:`. Each item is trimmed. Empty items and duplicates are dropped, and first-seen order is kept. An item may end in `(<model> [<effort>])` to set that role's model, as in `researcher (haiku)`; a duplicate keeps the first item's model. |
-| No `model:` or role model | The skill sets no model for that role. Your own instructions or host settings decide. If they don't, the coordinator may pick a model per role, such as a smaller model for a small role, on hosts that can set one. |
+| No `model:` or role model | The skill sets no model for that role. Your own instructions or host settings decide. If they don't, the coordinator may pick a model per role, such as a smaller model for a small role, on hosts that can set one. A role on a custom agent keeps that agent's own model, and its Model cell reads `agent default`. |
 | `model: <model> [<effort>]` | Every role without its own model, read-only ones included, uses that model, and that effort if given. A role's own model wins and counts as a whole: `roles: a (haiku) model: opus high` runs `a` on `haiku` with no effort. `model:` comes last. Allowed values per host are in [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md). Plain words such as "use haiku high for the subagents" also work: the phrase is removed from the command text and checked like `model:`, misspellings included. If `model:` is also given, the plain-words model and effort are dropped. The team plan shows each role's model in a Model column. |
 | Empty goal, empty role list, a role model with no role name, or an empty model or one of more than two words (`model:` or a role's `(...)`) | The skill prints the usage block and stops. |
 | Plain words asking only some roles to use a model or effort ("have the reviewer use opus") | The skill prints the usage block and `Per-role models go in roles:, for example roles: reviewer (<model>).`, then stops. |
@@ -70,7 +70,8 @@ The skill splits the command at the last ` model:` and the last ` roles:`. If yo
 Other behavior:
 
 - **Slash-only.** `disable-model-invocation: true` in the frontmatter means the skill runs only when you type `/agent-team`.
-- **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it.
+- **Custom agents.** On Claude Code, the coordinator reads the session's custom agents (your own, or ones from plugins such as ECC) and gives each role the one whose description fits its task and the goal's stack, for example `ecc:python-reviewer` for a Python review. Roles are chosen from the goal first; an agent's description never adds or renames a role. A role that writes files only gets an agent with write and edit tools. Built-in agents, agents that only a named workflow may start, and agents needing a tool the session lacks are skipped. No clear fit, or a failed start, means the default subagent; a failed start is also reported under **Unverified, failed or left**. The plan's Agent column shows each role's agent or `default`. `agy` uses the default subagent for every role for now.
+- **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it. If the verifier's agent has no shell, the coordinator runs the checks.
 - **Fallback.** If the host cannot start subagents, the coordinator does each role itself, in plan order, under a `Role: <name>` heading. The plan and the report stay the same.
 - **Limits.** One team per run, no nested teams, and nothing kept between runs.
 - **Host tools.** `SKILL.md` uses capability phrases only. [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md) maps each phrase to its Claude Code and `agy` tool name.
@@ -88,11 +89,13 @@ tests/
 
 ## Status
 
-v1 is not fully verified yet. Both hosts were tested, but `SKILL.md` changed on 2026-11-30 and the `agy` checks have not been re-run since.
+v1 is not fully verified yet. Both hosts were tested, but `SKILL.md` changed on 2026-11-30 and 2026-12-01 and the `agy` checks have not been re-run since.
 
 Known limitations:
 
 - Parallel subagent starts on `agy` are unverified.
+- Custom agents on `agy` are not supported yet.
+- Agent matching uses the coordinator's judgement of each agent's description; the static check cannot test it.
 - The Claude Code tool for step tracking is unverified. Without one, the coordinator keeps the step list in its messages.
 - Global style rules that compress output can hide the team plan. If the plan does not print, turn those rules off for `/agent-team` runs.
 
@@ -120,5 +123,5 @@ All active checks (C1–C5, C7–C10) must pass:
 | C5 | The frontmatter is at most 1024 characters. |
 | C7 | `SKILL.md` contains no host tool names or host-specific strings. |
 | C8 | `SKILL.md` links `references/host-mapping.md`. |
-| C9 | `SKILL.md` contains the usage line, the plan table header with its Model column, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. |
-| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the model and effort values, and the rows `agy` treats as cannot set. |
+| C9 | `SKILL.md` contains the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. |
+| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, and the rows `agy` treats as cannot set. |
