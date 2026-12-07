@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Static check of an agent-team skill folder against the PLAN.md Shared contract (K1-K8).
+# Checks: C1-C5 SKILL.md frontmatter; C7 no host tool names; C8 mapping link; C9 required SKILL.md text;
+#   C10 required host-mapping.md text (model/effort value lists are not repeated here, only their bullets);
+#   C11 README drift (check IDs run = README table = README tree comment; missing README fails).
 # Usage: bash check-agent-team.sh <skill-dir>
 # Exit: 0 all checks pass, 1 any check fails, 2 usage error.
 set -u
@@ -39,7 +42,7 @@ k7=(
   '`Bash`' '`Read`' '`Write`' '`Edit`' 'AskUserQuestion' 'invoke_subagent'
   'TypeName: self' 'TypeName: research' 'send_message' 'run_command' 'read_file'
   'write_file' 'edit_file' 'ask_question' 'update_steps'
-  '`model`' '`effort`' '`haiku`, `sonnet`, `opus`, `fable`' '`low`, `medium`, `high`, `xhigh`, `max`'
+  '`model`' '`effort`'
   'accepts any listed model, optionally followed by any listed effort'
   '`model` | unverified: none known; treat as cannot set' '`effort` | unverified: none known; treat as cannot set'
   'Available agent types' 'subagent_type: <listed name>'
@@ -70,6 +73,7 @@ c9=(
   'may only get a custom agent with tools to write and edit files'
   'cannot run a shell command, you run the real checks yourself'
   'If no custom agent clearly fits a role, use the default agent.'
+  'never print a built-in agent'"'"'s name there'
   'never add a role, rename a role' 'In the fallback, use no custom agent.'
   'takes only the first two' '`agent default`' 'start a custom agent with that name'
   'overrides the agent' 'fails to start' 'each role'"'"'s agent, output and status'
@@ -161,7 +165,45 @@ if [ ! -f "$map" ]; then
   fail C10 "$map not found"
 else
   miss=$(missing_in "$map" "${k7[@]}")
+  # The model and effort value lists live only in host-mapping.md: require each bullet
+  # to exist with at least one backticked value, without repeating the values here.
+  for b in 'Claude Code model:' 'Claude Code effort:'; do
+    grep -E -- "^- $b.*\`[^\`]+\`" "$map" > /dev/null || miss="$miss [bullet '- $b' with a backticked value]"
+  done
   if [ -z "$miss" ]; then pass C10; else fail C10 "missing:$miss"; fi
+fi
+
+# C11: README drift. Check IDs the script runs = IDs in the README table = IDs in the tree comment.
+# The README is read from <skill-dir>/../../README.md. A missing README fails C11.
+readme="$dir/../../README.md"
+if [ ! -f "$readme" ]; then
+  fail C11 "$readme not found"
+else
+  self="${BASH_SOURCE[0]}"
+  # IDs from this script's own pass/fail calls
+  ran=$(grep -oE '(pass|fail) C[0-9]+' "$self" | grep -oE 'C[0-9]+' | sort -u)
+  table=$(grep -oE '^\| C[0-9]+ \|' "$readme" | grep -oE 'C[0-9]+' | sort -u)
+  # Tree comment: the line naming check-agent-team.sh, text after "rules"
+  tree=$(grep -m1 'check-agent-team\.sh' "$readme" | sed -n 's/.*rules //p')
+  treeids=""
+  if [ -n "$tree" ]; then
+    treeids=$(printf '%s\n' "$tree" | tr ',' '\n' | sed 's/ //g' | while IFS= read -r part; do
+      a=${part%%[–-]*}; b=${part##*[–-]}
+      a=${a#C}; b=${b#C}
+      case "$a$b" in *[!0-9]* | "") continue ;; esac
+      i=$a
+      while [ "$i" -le "$b" ]; do echo "C$i"; i=$((i + 1)); done
+    done | sort -u)
+  fi
+  if [ -z "$ran" ]; then
+    fail C11 "found no pass/fail check IDs in $self"
+  elif [ "$ran" != "$table" ]; then
+    fail C11 "script runs [$(echo $ran)] but README table lists [$(echo $table)]"
+  elif [ "$ran" != "$treeids" ]; then
+    fail C11 "script runs [$(echo $ran)] but README tree comment gives [$(echo $treeids)]"
+  else
+    pass C11
+  fi
 fi
 
 [ "$fails" -eq 0 ] && exit 0 || exit 1

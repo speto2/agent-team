@@ -56,6 +56,7 @@ Agent descriptions never add a role, rename a role, or change the role count, wh
 Several roles may share one custom agent; each role still gets its own subagent.
 In the fallback, use no custom agent.
 In the Agent cell, print the custom agent's name as listed, `default`, or `none (fallback)` in the fallback.
+A role without a custom agent prints `default`, even when it runs as a read-only subagent; never print a built-in agent's name there.
 
 Each role's model comes from the first of these that sets one, in this order: its own spec, the model spec, the user's instructions or the host settings, your own pick.
 A role with a custom agent takes only the first two: with no spec, set no model or effort for it and print `agent default` in its Model cell.

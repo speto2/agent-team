@@ -1,0 +1,13 @@
+# Columns (tab-separated): name, kind (stop|full), host (claude|nohost), args text after /agent-team, optional extra JSON.
+# Expected stop/goal/roles/model come from tests/parse-spec.py automatically. Only claude-host cases are run (the runner is Claude Code).
+# Optional extra JSON keys: "budget" (USD cap for this case), "expect_roles" (override), "expect_model" (override), "expect_lines" (list of extra lines).
+# kind stop: parse-spec must report a stop; cheap, runs by default. kind full: spawns subagents; runs only with --full.
+stop-empty-goal	stop	claude		
+stop-effort-only-model	stop	claude	fix it model: high	
+stop-role-spec-unit	stop	claude	fix it roles: tester (unit)	
+stop-spec-three-words	stop	claude	fix it model: opus high extra	
+stop-per-role-plain	stop	claude	fix it, have the tester use opus	
+stop-bad-model	stop	claude	fix it model: gpt	
+stop-roles-no-items	stop	claude	fix it roles:	
+full-roles-haiku-low	full	claude	fix the failing test roles: tester, fixer model: haiku low	{"budget":1.5}
+full-no-roles	full	claude	fix the failing test in this repo	{"budget":2.0}

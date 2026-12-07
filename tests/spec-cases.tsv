@@ -1,0 +1,49 @@
+# Columns (tab-separated): name, host (claude|nohost), args text, expected JSON.
+# Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null).
+# Lines starting with # and blank lines are ignored. Run: python3 tests/parse-spec.py --test
+plain-goal	claude	fix the failing date test	{"stop":null,"goal":"fix the failing date test","roles":[],"model":null}
+roles-basic	claude	fix it roles: researcher, implementer, reviewer	{"stop":null,"goal":"fix it","roles":["researcher","implementer","reviewer"]}
+model-only	claude	fix it model: opus	{"stop":null,"goal":"fix it","model":"opus"}
+model-effort	claude	fix it model: opus high	{"stop":null,"model":"opus high"}
+last-model-wins	claude	fix model: opus the model: haiku low	{"stop":null,"goal":"fix model: opus the","model":"haiku low"}
+goal-model-word-only	claude	switch the model to opus in config	{"stop":null,"goal":"switch the model to opus in config","model":null}
+roles-last-split	claude	a roles: x then roles: b, c	{"stop":null,"goal":"a roles: x then","roles":["b","c"]}
+roles-empty-item	claude	g roles: a, , b	{"stop":null,"roles":["a","b"]}
+roles-trim-keep-wording	claude	g roles:   Code Reviewer  ,  QA lead 	{"stop":null,"roles":["Code Reviewer","QA lead"]}
+role-spec-model	claude	g roles: reviewer (opus)	{"stop":null,"roles":["reviewer (opus)"]}
+role-spec-effort	claude	g roles: reviewer (opus xhigh), tester	{"stop":null,"roles":["reviewer (opus xhigh)","tester"]}
+role-spec-no-effort-no-inherit	claude	g roles: reviewer (opus) model: sonnet high	{"stop":null,"roles":["reviewer (opus)"],"model":"sonnet high"}
+dup-keeps-first-spec	claude	g roles: a (opus), b, a (haiku low)	{"stop":null,"roles":["a (opus)","b"]}
+dup-first-has-no-spec	claude	g roles: a, a (haiku)	{"stop":null,"roles":["a"]}
+case-insensitive-print-canonical	claude	g model: Sonnet HIGH	{"stop":null,"model":"sonnet high"}
+case-insensitive-role	claude	g roles: r (OPUS Max)	{"stop":null,"roles":["r (opus max)"]}
+model-then-roles-order	claude	g model: opus roles: a	{"stop":"usage"}
+roles-then-model	claude	g roles: a, b model: opus	{"stop":null,"goal":"g","roles":["a","b"],"model":"opus"}
+empty-goal	claude		{"stop":"usage"}
+roles-needs-leading-space	claude	roles: a, b	{"stop":null,"goal":"roles: a, b","roles":[]}
+roles-no-items	claude	g roles:	{"stop":"usage"}
+roles-only-commas	claude	g roles: , ,	{"stop":"usage"}
+role-spec-no-name	claude	g roles: (opus)	{"stop":"usage"}
+role-empty-spec	claude	g roles: a ()	{"stop":"usage"}
+model-empty	claude	g model:	{"stop":"usage"}
+spec-three-words	claude	g model: opus high extra	{"stop":"usage"}
+role-spec-three-words	claude	g roles: a (opus high extra)	{"stop":"usage"}
+effort-without-model	claude	g model: high	{"stop":"allowed-host","extra":"Allowed on this host: models haiku, sonnet, opus, fable; efforts low, medium, high, xhigh, max"}
+role-spec-unit	claude	g roles: tester (unit)	{"stop":"allowed-host"}
+bad-effort	claude	g model: opus turbo	{"stop":"allowed-host"}
+bad-role-model	claude	g roles: a (gpt)	{"stop":"allowed-host"}
+nohost-ok	nohost	g model: opus high	{"stop":null,"model":"opus high"}
+nohost-bad	nohost	g model: gpt	{"stop":"allowed-values","extra":"Allowed values: models haiku, sonnet, opus, fable; efforts low, medium, high, xhigh, max"}
+nohost-role-bad-effort	nohost	g roles: a (sonnet turbo)	{"stop":"allowed-values"}
+plain-all-model	claude	fix it, use opus for all subagents	{"stop":null,"goal":"fix it,","model":"opus"}
+plain-all-model-effort	claude	fix it use sonnet high effort for all the agents	{"stop":null,"goal":"fix it","model":"sonnet high"}
+plain-subagents-should	claude	fix it. all subagents should use haiku	{"stop":null,"goal":"fix it.","model":"haiku"}
+plain-effort-only	claude	fix it use high effort for all subagents	{"stop":"allowed-host","goal":"fix it"}
+plain-effort-only-nohost	nohost	fix it use high effort for all subagents	{"stop":"allowed-values","goal":"fix it"}
+plain-misspelled	claude	fix it use sonet for all subagents	{"stop":null,"goal":"fix it","model":"sonnet"}
+plain-dropped-by-model	claude	fix it use haiku low for all subagents model: opus	{"stop":null,"goal":"fix it","model":"opus"}
+plain-removed-from-roles	claude	fix it roles: a, b use opus for all subagents	{"stop":null,"goal":"fix it","roles":["a","b"],"model":"opus"}
+plain-removed-even-with-model-bad	claude	fix it use opus for all subagents model: gpt	{"stop":"allowed-host"}
+plain-per-role	claude	have the reviewer use opus	{"stop":"per-role","extra":"Per-role models go in roles:, for example roles: reviewer (<model>)."}
+plain-per-role-should	claude	fix it, only the tester should use haiku	{"stop":"per-role"}
+usage-beats-per-role	claude	have the reviewer use opus roles:	{"stop":"usage"}

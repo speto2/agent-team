@@ -1,0 +1,4 @@
+{"type": "user", "isSidechain": false, "uuid": "83", "message": {"role": "user", "content": "<command-message>agent-team</command-message>\n<command-name>/agent-team</command-name>\n<command-args>x</command-args>"}}
+{"type": "assistant", "isSidechain": false, "uuid": "84", "message": {"role": "assistant", "content": [{"type": "text", "text": "Usage: /agent-team <goal> [roles: ...]\nExample: /agent-team fix it\nAllowed on this host:\nmodels: haiku, sonnet, opus, fable\nefforts: low, medium, high, xhigh, max"}]}}
+{"type": "assistant", "isSidechain": false, "uuid": "85", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Agent", "input": {"description": "scout", "subagent_type": "Explore", "prompt": "Role: scout"}}]}}
+{"type": "user", "isSidechain": false, "uuid": "86", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "done"}]}}
