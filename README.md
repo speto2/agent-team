@@ -11,12 +11,19 @@ You type `/agent-team <goal>`. The skill acts as coordinator:
 
 ## Installation
 
-Clone the repository and link the skill folder into your host's skills directory. Run the link commands from the repository root, and keep the quotes: they protect paths that contain spaces.
+Clone the repository and run the installer. It links the skill folder into your host's skills directory.
 
 ```bash
 git clone https://github.com/speto2/agent-team.git
 cd agent-team
+bash install.sh --host claude
 ```
+
+Use `--host agy` for Antigravity (`agy`). The link points at the `skills/agent-team` folder of the clone, wherever you run the script from. Add `--dry-run` to see what it would do. Add `--uninstall` to remove the link.
+
+The installer is safe to repeat. If the link is already there, it prints `already installed` and exits `0`. If the target exists and is anything else, it stops with exit `1` and changes nothing. A usage error exits `2`.
+
+To link by hand instead, run these from the repository root and keep the quotes: they protect paths that contain spaces.
 
 **Claude Code**
 
@@ -79,12 +86,16 @@ Other behavior:
 ## Project structure
 
 ```
+install.sh                      # link or unlink the skill for a host
 skills/agent-team/
 ├── SKILL.md                    # the skill (host-agnostic)
 └── references/
     └── host-mapping.md         # capability to tool name, per host
 tests/
-└── check-agent-team.sh         # static check, rules C1–C5, C7–C10
+├── eval/
+│   ├── run-evals.py            # live behaviour evals (claude -p), cached
+│   └── cases.tsv               # eval cases: args text only
+└── check-agent-team.sh         # static check, rules C1–C5, C7–C11
 ```
 
 ## Status
@@ -112,7 +123,7 @@ Run the static check after every change. It is read-only. It exits `0` when all 
 bash tests/check-agent-team.sh skills/agent-team
 ```
 
-All active checks (C1–C5, C7–C10) must pass:
+All active checks (C1–C5, C7–C11) must pass:
 
 | Check | What it verifies |
 |---|---|
@@ -124,4 +135,19 @@ All active checks (C1–C5, C7–C10) must pass:
 | C7 | `SKILL.md` contains no host tool names or host-specific strings. |
 | C8 | `SKILL.md` links `references/host-mapping.md`. |
 | C9 | `SKILL.md` contains the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. |
-| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, and the rows `agy` treats as cannot set. |
+| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, and the rows `agy` treats as cannot set. The model and effort values are checked only as backticked values on their bullets, so the list lives in one place. |
+| C11 | The check IDs the script runs match the IDs in this table and the range in the project tree comment. A missing `README.md` fails. |
+
+## Testing tools
+
+Live behaviour evals run the skill for real with `claude -p` and grade the transcript. Expected results come from `tests/parse-spec.py`, so each case in `tests/eval/cases.tsv` is just an args text.
+
+```bash
+python3 tests/eval/run-evals.py --list              # show cases, spend nothing
+python3 tests/eval/run-evals.py --dry-run           # print the claude commands, spend nothing
+python3 tests/eval/run-evals.py                     # stop cases only (usage errors; a fraction of a cent each)
+python3 tests/eval/run-evals.py --full              # also cases that spawn subagents (costs more)
+python3 tests/eval/run-evals.py -k per-role         # filter by name substring; --case NAME for an exact name
+```
+
+Each case runs in a throwaway temp dir that holds a tiny git repo and a copy of the skill as a project skill. Claude runs with `--setting-sources project --strict-mcp-config`, so your global `CLAUDE.md`, user settings and hooks, and MCP servers stay out. It is not fully hermetic: user plugins (for example inline ones under `~/.claude/mods`) and auto-memory still load. Each run also has a per-case `--max-budget-usd` cap. The coordinator model is `haiku` unless you pass `--model`. Results are cached in `tests/eval/.cache/` (git-ignored), keyed by `SKILL.md`, `host-mapping.md`, the args, the model and the `claude` version, so an unchanged re-run costs nothing; use `--no-cache` to force a fresh run. Exit `0` when all pass, `1` on any failure, `2` on a runtime or usage error.
