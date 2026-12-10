@@ -42,10 +42,11 @@ ln -s "$(pwd)/skills/agent-team" "$HOME/.gemini/config/skills/agent-team"
 ## Usage
 
 ```
-Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]
+Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]] [--dashboard]
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
   model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
+  --dashboard  optional, a standalone word anywhere in the text; Claude Code only; starts a local live dashboard and prints its URL
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -56,9 +57,16 @@ Examples:
 /agent-team fix the failing date test roles: researcher, implementer, reviewer
 /agent-team fix the failing date test model: haiku high
 /agent-team fix the failing date test roles: researcher (haiku), implementer (opus high), reviewer
+/agent-team fix the failing date test --dashboard
 ```
 
 The first command lets the coordinator pick the roles. The second uses exactly the three roles named. The third runs every subagent on `haiku` at `high` effort. The fourth runs the researcher on `haiku` and the implementer on `opus` at `high` effort; the reviewer's model comes from your instructions, your host settings or the coordinator, or, if the reviewer gets a custom agent, from that agent (`agent default`).
+
+The fifth command runs as the first one does and also starts the dashboard.
+
+## Dashboard
+
+Add the standalone word `--dashboard` (anywhere in the text) to start an opt-in, local, read-only live view of the run: agents, their states, files touched, errors, tokens and an estimated cost, at `http://127.0.0.1:8765/`. It is Claude Code only and Linux-first. Without the flag nothing changes. With it, the run gets one extra shell command and one extra output line (the URL, or `dashboard unavailable: <reason>`); the skill never waits on the dashboard and a failed start never fails the run. On any other host the skill prints `dashboard unavailable: Claude Code only` and goes on. If your goal itself contains the word `--dashboard`, reword it: it is read as the flag. Start, stop, state, privacy and tests are in [`dashboard/README.md`](dashboard/README.md).
 
 ## Configuration
 
@@ -95,6 +103,15 @@ skills/agent-team/
 ├── SKILL.md                    # the skill (host-agnostic)
 └── references/
     └── host-mapping.md         # capability to tool name, per host
+dashboard/                      # opt-in live dashboard (--dashboard), Claude Code only; not linked by install.sh
+├── README.md                   # start/stop, state dir, privacy, findings, collector contract
+├── server.py                   # local HTTP server (127.0.0.1:8765), launch/stop, idle exit
+├── collector.py                # reads transcripts, dedupes by message id, folds events into state
+├── store.py                    # saves, lists, replays and deletes past runs
+├── pricing.json                # per-model USD prices (estimates)
+├── static/index.html           # the page: inline CSS and JS, no network
+├── tools/dedupe_check.py       # read-only check of token dedupe against real transcripts
+└── tests/                      # unittest: collector, store, server; fixtures/
 tests/
 ├── eval/
 │   ├── run-evals.py            # live behaviour evals (claude -p), cached
@@ -147,6 +164,14 @@ All active checks (C1–C5, C7–C11) must pass:
 | C11 | The check IDs the script runs match the IDs in this table and the range in the project tree comment. A missing `README.md` fails. |
 
 ## Testing tools
+
+The offline tests spend nothing and need no network:
+
+```bash
+python3 tests/parse-spec.py --test                # answer-key parser for the Input rules, incl. --dashboard (tests/spec-cases.tsv)
+python3 tests/test_check_run.py                   # unit tests for the eval grader
+python3 -m unittest discover dashboard/tests      # dashboard collector, store and server
+```
 
 Live behaviour evals run the skill for real with `claude -p` and grade the transcript. Expected results come from `tests/parse-spec.py`, so each case in `tests/eval/cases.tsv` is just an args text.
 

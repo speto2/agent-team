@@ -1,0 +1,217 @@
+{
+  "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "source_url_requested": "https://docs.anthropic.com/en/docs/about-claude/pricing (301 redirect to the URL above)",
+  "model_ids_source_url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+  "fetched": "2026-12-10",
+  "currency": "USD",
+  "unit": "USD per million tokens (MTok)",
+  "estimate": true,
+  "notes": [
+    "Every figure is an ESTIMATE of API list price taken from the page above on the fetch date; subscription plans and negotiated discounts are not modelled.",
+    "Standard (non-batch, non-fast-mode, global-inference) prices only. Batch (-50%), fast mode and US-only inference (1.1x) are not applied.",
+    "Cache write 5m and 1h are separate rates. cache_creation_input_tokens is the SUM of the 5m and 1h parts: price the parts, never add the total on top.",
+    "id_source: 'docs' = id printed on the models overview page; 'derived_from_model_page_slug' = id built from the model page URL slug (dateless ids are used from the 4.6 generation on, and claude-opus-5, claude-sonnet-5 and claude-fable-5-2 were also seen in local transcripts); 'derived_from_name' = built from the display name only, not confirmed by any fetched page (older models may use dated ids such as claude-...-YYYYMMDD; lookup strips a trailing -YYYYMMDD).",
+    "claude-haiku-5-5 has a second price set for requests whose prompt (input + cache read + cache write tokens of ONE request) is over long_context.threshold_prompt_tokens.",
+    "Cache read price differs by model: 0.025x base on Fable 5.2/Mythos 5.2/Fable 5.1/Mythos 5.1, 0.05x on Opus 5.5 and Sonnet 5.5, 0.1x elsewhere; the figures below are the page's dollar values.",
+    "Models not listed give a null cost (never guessed)."
+  ],
+  "models": {
+    "claude-fable-5-2": {
+      "name": "Claude Fable 5.2",
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.2,
+      "cache_write_5m": 10,
+      "cache_write_1h": 16,
+      "id_source": "docs"
+    },
+    "claude-mythos-5-2": {
+      "name": "Claude Mythos 5.2 (limited availability)",
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.2,
+      "cache_write_5m": 10,
+      "cache_write_1h": 16,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-fable-5-1": {
+      "name": "Claude Fable 5.1",
+      "input": 10,
+      "output": 50,
+      "cache_read": 0.25,
+      "cache_write_5m": 12.5,
+      "cache_write_1h": 20,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-mythos-5-1": {
+      "name": "Claude Mythos 5.1 (limited availability)",
+      "input": 10,
+      "output": 50,
+      "cache_read": 0.25,
+      "cache_write_5m": 12.5,
+      "cache_write_1h": 20,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-fable-5": {
+      "name": "Claude Fable 5",
+      "input": 10,
+      "output": 50,
+      "cache_read": 1,
+      "cache_write_5m": 12.5,
+      "cache_write_1h": 20,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-mythos-5": {
+      "name": "Claude Mythos 5 (limited availability)",
+      "input": 10,
+      "output": 50,
+      "cache_read": 1,
+      "cache_write_5m": 12.5,
+      "cache_write_1h": 20,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-opus-5-5": {
+      "name": "Claude Opus 5.5",
+      "input": 4,
+      "output": 20,
+      "cache_read": 0.2,
+      "cache_write_5m": 5,
+      "cache_write_1h": 8,
+      "id_source": "docs"
+    },
+    "claude-opus-5": {
+      "name": "Claude Opus 5",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-opus-4-8": {
+      "name": "Claude Opus 4.8",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-opus-4-7": {
+      "name": "Claude Opus 4.7",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-opus-4-6": {
+      "name": "Claude Opus 4.6",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-opus-4-5": {
+      "name": "Claude Opus 4.5",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5,
+      "cache_write_5m": 6.25,
+      "cache_write_1h": 10,
+      "id_source": "derived_from_name"
+    },
+    "claude-opus-4-1": {
+      "name": "Claude Opus 4.1 (retired on first-party API)",
+      "input": 15,
+      "output": 75,
+      "cache_read": 1.5,
+      "cache_write_5m": 18.75,
+      "cache_write_1h": 30,
+      "id_source": "derived_from_name"
+    },
+    "claude-opus-4": {
+      "name": "Claude Opus 4 (retired on first-party API)",
+      "input": 15,
+      "output": 75,
+      "cache_read": 1.5,
+      "cache_write_5m": 18.75,
+      "cache_write_1h": 30,
+      "id_source": "derived_from_name"
+    },
+    "claude-sonnet-5-5": {
+      "name": "Claude Sonnet 5.5",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.1,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "id_source": "docs"
+    },
+    "claude-sonnet-5": {
+      "name": "Claude Sonnet 5",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.2,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-sonnet-4-6": {
+      "name": "Claude Sonnet 4.6",
+      "input": 3,
+      "output": 15,
+      "cache_read": 0.3,
+      "cache_write_5m": 3.75,
+      "cache_write_1h": 6,
+      "id_source": "derived_from_model_page_slug"
+    },
+    "claude-sonnet-4-5": {
+      "name": "Claude Sonnet 4.5 (retired on first-party API)",
+      "input": 3,
+      "output": 15,
+      "cache_read": 0.3,
+      "cache_write_5m": 3.75,
+      "cache_write_1h": 6,
+      "id_source": "derived_from_name"
+    },
+    "claude-sonnet-4": {
+      "name": "Claude Sonnet 4 (retired on first-party API)",
+      "input": 3,
+      "output": 15,
+      "cache_read": 0.3,
+      "cache_write_5m": 3.75,
+      "cache_write_1h": 6,
+      "id_source": "derived_from_name"
+    },
+    "claude-haiku-5-5": {
+      "name": "Claude Haiku 5.5",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write_5m": 0.125,
+      "cache_write_1h": 0.2,
+      "id_source": "docs",
+      "long_context": {
+        "threshold_prompt_tokens": 100000,
+        "input": 0.5,
+        "output": 2.5,
+        "cache_read": 0.05,
+        "cache_write_5m": 0.625,
+        "cache_write_1h": 1
+      }
+    },
+    "claude-haiku-4-5": {
+      "name": "Claude Haiku 4.5",
+      "input": 1,
+      "output": 5,
+      "cache_read": 0.1,
+      "cache_write_5m": 1.25,
+      "cache_write_1h": 2,
+      "id_source": "derived_from_name"
+    }
+  }
+}

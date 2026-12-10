@@ -43,3 +43,10 @@ Not custom agents; skip them when giving roles an agent.
 - agy: several `invoke_subagent` calls in one turn (launches in background and wakes parent on message; live team run unverified).
 
 If neither subagent tool exists, use the fallback in SKILL.md.
+
+## Dashboard
+
+The `--dashboard` flag works on Claude Code only. It needs `Bash` (the "run a shell command" row), the `CLAUDE_CODE_SESSION_ID` environment variable and the Claude Code transcript files under `~/.claude/projects/`.
+
+- Claude Code: SKILL.md runs one `Bash` command that starts `dashboard/server.py`; see `dashboard/README.md`.
+- agy: not supported; SKILL.md prints `dashboard unavailable: Claude Code only` and the run goes on.

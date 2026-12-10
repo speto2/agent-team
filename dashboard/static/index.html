@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="dash-token" content="__DASH_TOKEN__">
+<title>Agent Team dashboard</title>
+<style nonce="__CSP_NONCE__">
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8; --fg: #1b1f24; --muted: #57606a; --card: #ffffff; --line: #d0d7de;
+  --accent: #0b5fcc; --focus: #8a4b00;
+  --queued: #57606a;  --queued-bg: #e9ecef;
+  --running: #0b5fcc; --running-bg: #dbeafe;
+  --done: #146c2e;    --done-bg: #dcf5e3;
+  --error: #b3261e;   --error-bg: #fde4e1;
+  --stalled: #8a5200; --stalled-bg: #fdecc8;
+  --edge-read: #6e7781; --edge-edit: #b45309; --edge-write: #7c3aed; --edge-parent: #57606a;
+  --warn-bg: #fff4ce; --warn-fg: #5c4400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9aa5b1; --card: #161b22; --line: #30363d;
+    --accent: #6cb0ff; --focus: #ffb454;
+    --queued: #aab3bd;  --queued-bg: #2a313a;
+    --running: #6cb0ff; --running-bg: #10294a;
+    --done: #56d364;    --done-bg: #0f3318;
+    --error: #ff7b72;   --error-bg: #461512;
+    --stalled: #f0b84d; --stalled-bg: #3d2a05;
+    --edge-read: #8b949e; --edge-edit: #f0883e; --edge-write: #b794f6; --edge-parent: #aab3bd;
+    --warn-bg: #3d2f05; --warn-fg: #f5dc8c;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1rem; margin: 0 0 0.6rem; }
+a, button, select, [tabindex] { outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); }
+.skip { position: absolute; left: -999px; top: 0; background: var(--card); padding: 0.4rem 0.8rem; z-index: 10; }
+.skip:focus { left: 0; }
+header.page { padding: 0.8rem 1rem; background: var(--card); border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.conn { margin: 0; font-weight: 600; padding: 0.15rem 0.6rem; border: 1px solid currentColor; border-radius: 999px; }
+.conn.live { color: var(--done); }
+.conn.replay { color: var(--running); }
+.conn.disconnected { color: var(--error); }
+.conn.connecting { color: var(--queued); }
+.session { margin: 0.5rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; align-items: baseline; }
+.session .k { color: var(--muted); }
+.session code { overflow-wrap: anywhere; }
+.picker { margin: 0.5rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: center; }
+.banners { margin-top: 0.5rem; display: grid; gap: 0.35rem; }
+.banner { margin: 0; padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--line); }
+.banner.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--stalled); }
+.banner.bad { background: var(--error-bg); color: var(--error); border-color: var(--error); }
+.banner.info { background: var(--running-bg); color: var(--running); border-color: var(--running); }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem; margin: 0.7rem 0 0; }
+.metrics > div { border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.7rem; background: var(--bg); }
+.metrics dt { color: var(--muted); font-size: 0.8rem; }
+.metrics dd { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.metrics dd small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.counts { display: flex; flex-wrap: wrap; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 23rem; gap: 1rem; padding: 1rem; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.col { display: grid; gap: 1rem; min-width: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem 1rem; min-width: 0; }
+.scroll { overflow: auto; max-width: 100%; }
+.scroll.graph { max-height: 72vh; border: 1px solid var(--line); border-radius: 6px; }
+button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+  padding: 0.2rem 0.7rem; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--error); border-color: var(--error); }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; font-weight: 600;
+  text-decoration: underline; }
+select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0.2rem 0.4rem; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.sel td { background: var(--running-bg); }
+.trunc { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--muted); font-size: 0.8rem; }
+.badge { display: inline-block; padding: 0 0.5rem; border-radius: 999px; border: 1px solid currentColor;
+  font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.st-queued { color: var(--queued); background: var(--queued-bg); }
+.st-running { color: var(--running); background: var(--running-bg); }
+.st-done { color: var(--done); background: var(--done-bg); }
+.st-error { color: var(--error); background: var(--error-bg); }
+.st-stalled { color: var(--stalled); background: var(--stalled-bg); }
+.warn-badge { color: var(--warn-fg); background: var(--warn-bg); border: 1px solid var(--stalled); padding: 0 0.5rem; border-radius: 999px; font-weight: 600; }
+.errcell { color: var(--error); font-weight: 700; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin: 0 0 0.5rem; padding: 0; list-style: none; font-size: 0.8rem; color: var(--muted); align-items: center; }
+.legend li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.empty { color: var(--muted); margin: 0.4rem 0; }
+/* graph */
+#graph { display: block; }
+#graph text { fill: var(--fg); font: 12px system-ui, sans-serif; pointer-events: none; }
+#graph .sub { fill: var(--muted); font-size: 10.5px; }
+#graph .fn text { font-size: 10px; }
+#graph .edge { fill: none; stroke-width: 1.5; opacity: 0.55; }
+#graph .edge.parent { stroke: var(--edge-parent); stroke-width: 2; opacity: 0.8; }
+#graph .edge.read { stroke: var(--edge-read); stroke-dasharray: 5 4; }
+#graph .edge.edit { stroke: var(--edge-edit); stroke-width: 2.2; }
+#graph .edge.write { stroke: var(--edge-write); stroke-dasharray: 1.5 3.5; stroke-width: 2.4; stroke-linecap: round; }
+#graph .node { cursor: pointer; outline: none; }
+#graph .box { stroke-width: 1.5; }
+#graph .node.st-queued .box { fill: var(--queued-bg); stroke: var(--queued); }
+#graph .node.st-running .box { fill: var(--running-bg); stroke: var(--running); }
+#graph .node.st-done .box { fill: var(--done-bg); stroke: var(--done); }
+#graph .node.st-error .box { fill: var(--error-bg); stroke: var(--error); stroke-width: 3.5; }
+#graph .node.st-stalled .box { fill: var(--stalled-bg); stroke: var(--stalled); stroke-width: 3.5; stroke-dasharray: 7 3; }
+#graph .node.st-queued .bd { fill: var(--queued); }
+#graph .node.st-running .bd { fill: var(--running); }
+#graph .node.st-done .bd { fill: var(--done); }
+#graph .node.st-error .bd { fill: var(--error); }
+#graph .node.st-stalled .bd { fill: var(--stalled); }
+#graph .bd { font-weight: 700; }
+#graph .selring { fill: none; stroke: var(--accent); stroke-width: 2.5; visibility: hidden; }
+#graph .node.selected .selring { visibility: visible; }
+#graph .node:focus-visible .selring { visibility: visible; stroke: var(--focus); stroke-dasharray: 5 3; stroke-width: 3; }
+#graph .fbox { fill: var(--card); stroke-width: 1.2; }
+#graph .fn.read .fbox { stroke: var(--edge-read); stroke-dasharray: 4 3; }
+#graph .fn.edit .fbox { stroke: var(--edge-edit); stroke-width: 2; }
+#graph .fn.write .fbox { stroke: var(--edge-write); stroke-width: 2; stroke-dasharray: 1.5 2.5; }
+#graph .fn.group .fbox { fill: var(--queued-bg); }
+@keyframes pulse { from { stroke-width: 10; opacity: 0.5; } to { stroke-width: 3.5; opacity: 1; } }
+#graph .box.pulse { animation: pulse 1.2s ease-out 1; }
+@media (prefers-reduced-motion: reduce) { #graph .box.pulse { animation: none; } }
+/* side panel */
+.panel dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.2rem 0.8rem; margin: 0.5rem 0; }
+.panel dt { color: var(--muted); }
+.panel dd { margin: 0; overflow-wrap: anywhere; }
+.panel h3 { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; }
+.filelist { margin: 0; padding: 0; list-style: none; max-height: 18rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.filelist li { padding: 0.15rem 0.5rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.filelist li:last-child { border-bottom: 0; }
+.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.runs li { border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; }
+.runs li[aria-current="true"] { border-color: var(--accent); background: var(--running-bg); }
+.runs .acts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; align-items: center; }
+footer.page { padding: 0 1rem 1.2rem; color: var(--muted); font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#agents-h">Skip to agents</a>
+<header class="page">
+  <div class="top">
+    <h1>Agent Team dashboard</h1>
+    <p id="conn" class="conn connecting" role="status" aria-live="polite">connecting</p>
+    <button id="back-live" type="button" class="primary" hidden>Back to live</button>
+    <span id="saving" class="sub" hidden>saving run</span>
+  </div>
+  <p class="session">
+    <span><span class="k">Session</span> <code id="sess-id">-</code></span>
+    <span id="guessed" class="warn-badge" hidden>session guessed</span>
+    <span><span class="k">Transcript</span> <code id="transcript">-</code></span>
+  </p>
+  <div id="picker" class="picker" hidden>
+    <label for="pick">Run picker: several sessions changed recently</label>
+    <select id="pick"></select>
+    <span id="bind-msg" class="sub" role="status" aria-live="polite"></span>
+  </div>
+  <div id="banners" class="banners"></div>
+  <dl class="metrics">
+    <div><dt>Total tokens</dt><dd><span id="m-tokens">0</span><small id="m-tokens-sub">&nbsp;</small></dd></div>
+    <div><dt>Cost (estimate)</dt><dd><span id="m-cost">unknown</span><small id="m-cost-sub">&nbsp;</small></dd></div>
+    <div><dt>Agents</dt><dd><span id="m-agents">0</span><span id="m-counts" class="counts"></span></dd></div>
+    <div><dt>Run</dt><dd><span id="m-timer">-</span><small id="m-runstatus">&nbsp;</small></dd></div>
+  </dl>
+</header>
+<main class="layout">
+  <div class="col">
+    <section class="card" aria-labelledby="agents-h">
+      <h2 id="agents-h" tabindex="-1">Agents</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Agents table">
+        <table id="agents">
+          <thead><tr>
+            <th scope="col">State</th><th scope="col">Agent</th><th scope="col">Description</th>
+            <th scope="col">Model</th><th scope="col">Current action</th>
+            <th scope="col" class="num">Tool errors</th><th scope="col" class="num">Tokens</th>
+            <th scope="col" class="num">Cost (est.)</th><th scope="col" class="num">Elapsed</th>
+          </tr></thead>
+          <tbody id="agents-body"></tbody>
+        </table>
+      </div>
+      <p id="agents-empty" class="empty">No agents yet.</p>
+    </section>
+    <section class="card" aria-labelledby="graph-h">
+      <h2 id="graph-h">Graph</h2>
+      <ul id="legend" class="legend" aria-label="Legend"></ul>
+      <div class="scroll graph" tabindex="0" role="region" aria-label="Agent and file graph, scrollable">
+        <svg id="graph" xmlns="http://www.w3.org/2000/svg" width="10" height="10" role="group"
+             aria-label="Agents and the files they touched. Agent nodes can be opened with Enter or Space."></svg>
+      </div>
+      <p id="graph-note" class="sub"></p>
+    </section>
+  </div>
+  <aside class="col">
+    <section class="card panel" aria-labelledby="panel-h">
+      <h2 id="panel-h" tabindex="-1">Agent details</h2>
+      <div id="panel-body"><p class="empty">Select an agent in the table or the graph.</p></div>
+    </section>
+    <section class="card" aria-labelledby="runs-h">
+      <h2 id="runs-h">Past runs</h2>
+      <p id="runs-msg" class="sub" role="status" aria-live="polite"></p>
+      <ul id="runs" class="runs"></ul>
+      <p id="runs-empty" class="empty">No saved runs.</p>
+    </section>
+  </aside>
+</main>
+<footer class="page" id="foot"></footer>
+
+<script nonce="__CSP_NONCE__">
+(function () {
+'use strict';
+
+/* ---------- constants and state ---------- */
+var SVGNS = 'http://www.w3.org/2000/svg';
+var STATES = ['queued', 'running', 'done', 'error', 'stalled'];
+var BADGE = { queued: '○ queued', running: '▶ running', done: '✓ done', error: '✗ error', stalled: '⏸ stalled' };
+var FILE_CAP = 300;
+var FILE_LIST_CAP = 200;
+var tokenMeta = document.querySelector('meta[name="dash-token"]');
+var TOKEN = tokenMeta ? tokenMeta.getAttribute('content') || '' : '';
+
+var mode = 'live';           // 'live' | 'replay'
+var replayId = null;
+var liveGen = 0;
+var liveTimer = null;
+var conn = 'connecting';
+var lastSnap = null;
+var lastRuns = [];
+var selected = null;
+var selTrigger = null;
+var showAllFiles = false;
+var confirmId = null;
+var runKey = '';
+var sigs = {};
+var pulsed = new Set();
+
+/* ---------- DOM helpers (text only; nothing is parsed as markup) ---------- */
+function $(id) { return document.getElementById(id); }
+
+function setAttrs(n, attrs) {
+  if (!attrs) return;
+  Object.keys(attrs).forEach(function (k) {
+    var v = attrs[k];
+    if (v === null || v === undefined || v === false) return;
+    var lk = k.toLowerCase();
+    if (lk.indexOf('on') === 0 || lk === 'style') return;
+    if (k === 'text') n.textContent = String(v);
+    else n.setAttribute(k, v === true ? '' : String(v));
+  });
+}
+function addKids(n, kids) {
+  if (kids === null || kids === undefined || kids === false) return;
+  if (!Array.isArray(kids)) kids = [kids];
+  kids.forEach(function (c) {
+    if (c === null || c === undefined || c === false) return;
+    n.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  });
+}
+function h(tag, attrs, kids) { var n = document.createElement(tag); setAttrs(n, attrs); addKids(n, kids); return n; }
+function sv(tag, attrs, kids) { var n = document.createElementNS(SVGNS, tag); setAttrs(n, attrs); addKids(n, kids); return n; }
+function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+function findKey(container, key) {
+  var all = container.querySelectorAll('[data-key]');
+  for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-key') === key) return all[i];
+  return null;
+}
+function keepFocus(container, fn) {
+  var ae = document.activeElement, key = null;
+  if (ae && ae !== document.body && container.contains(ae)) key = ae.getAttribute('data-key');
+  fn();
+  if (key !== null) { var t = findKey(container, key); if (t) t.focus({ preventScroll: true }); }
+}
+function changed(name, val) {
+  var s = JSON.stringify(val);
+  if (sigs[name] === s) return false;
+  sigs[name] = s;
+  return true;
+}
+
+/* ---------- value helpers (every key may be missing) ---------- */
+function str(v) { return v === null || v === undefined ? '' : String(v); }
+function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+function arr(v) { return Array.isArray(v) ? v : []; }
+function fmtInt(n) { return num(n).toLocaleString('en-US'); }
+function fmtCost(c) {
+  if (c === null || c === undefined || typeof c !== 'number' || !isFinite(c)) return 'unknown';
+  return '$' + (Math.abs(c) < 1 ? c.toFixed(4) : c.toFixed(2));
+}
+function fmtDur(sec) {
+  if (sec === null || sec === undefined || typeof sec !== 'number' || !isFinite(sec) || sec < 0) return '-';
+  var t = Math.floor(sec), hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
+  var p = function (x) { return (x < 10 ? '0' : '') + x; };
+  return hh > 0 ? hh + ':' + p(mm) + ':' + p(ss) : mm + ':' + p(ss);
+}
+function fmtTime(v) {
+  if (v === null || v === undefined || v === '') return '-';
+  var d = typeof v === 'number' ? new Date(v > 1e12 ? v : v * 1000) : new Date(str(v));
+  return isNaN(d.getTime()) ? str(v) : d.toLocaleString();
+}
+function trunc(s, n) { s = str(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function tail(s, n) { s = str(s); return s.length > n ? '…' + s.slice(s.length - n + 1) : s; }
+function agentName(a) { return str(a.name) || str(a.agent_type) || str(a.id); }
+function stateOf(v) { return STATES.indexOf(v) >= 0 ? v : 'queued'; }
+function badge(state) { state = stateOf(state); return h('span', { class: 'badge st-' + state, text: BADGE[state] }); }
+function tokTitle(t) {
+  t = obj(t);
+  return 'input ' + fmtInt(t.input) + ', output ' + fmtInt(t.output) + ', cache read ' + fmtInt(t.cache_read) +
+    ', cache write 5m ' + fmtInt(t.cache_write_5m) + ', cache write 1h ' + fmtInt(t.cache_write_1h);
+}
+
+function normalise(s) {
+  s = obj(s);
+  var out = {
+    session_id: str(s.session_id),
+    run: obj(s.run),
+    agents: arr(s.agents).filter(function (a) { return a && typeof a === 'object' && a.id !== undefined; }),
+    graph: { nodes: arr(obj(s.graph).nodes), edges: arr(obj(s.graph).edges) },
+    files: arr(s.files).filter(function (f) { return f && typeof f === 'object' && typeof f.path === 'string'; }),
+    totals: obj(s.totals),
+    counters: obj(s.counters),
+    server: obj(s.server)
+  };
+  out.agents.forEach(function (a) { a.id = str(a.id); });
+  return out;
+}
+
+/* ---------- network ---------- */
+function fetchJSON(url, opts) {
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+  var o = { cache: 'no-store', credentials: 'same-origin' };
+  if (ctl) o.signal = ctl.signal;
+  if (opts) Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+  return fetch(url, o).then(function (r) {
+    if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }).then(function (j) { if (timer) clearTimeout(timer); return j; },
+          function (e) { if (timer) clearTimeout(timer); throw e; });
+}
+function fetchStatus(url, opts) {
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+  var o = { cache: 'no-store', credentials: 'same-origin' };
+  if (ctl) o.signal = ctl.signal;
+  Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+  return fetch(url, o).then(function (r) { if (timer) clearTimeout(timer); return r; },
+                            function (e) { if (timer) clearTimeout(timer); throw e; });
+}
+
+function setConn(state) {
+  conn = state;
+  var el = $('conn');
+  var text = state === 'live' ? 'live' : state === 'replay' ? 'replay' : state === 'disconnected' ? 'disconnected, retrying' : 'connecting';
+  if (el.textContent !== text) el.textContent = text;
+  el.className = 'conn ' + state;
+}
+
+function pollLive(gen) {
+  fetchJSON('/state').then(function (j) {
+    if (gen !== liveGen || mode !== 'live') return;
+    setConn('live');
+    apply(j);
+  }).catch(function () {
+    if (gen !== liveGen || mode !== 'live') return;
+    setConn('disconnected');
+  }).then(function () {
+    if (gen !== liveGen || mode !== 'live') return;
+    liveTimer = setTimeout(function () { pollLive(gen); }, document.hidden ? 5000 : 1000);
+  });
+}
+function startLive() {
+  mode = 'live';
+  replayId = null;
+  liveGen++;
+  if (liveTimer) clearTimeout(liveTimer);
+  $('back-live').hidden = true;
+  pollLive(liveGen);
+  renderRuns();
+}
+function startReplay(id) {
+  liveGen++;
+  if (liveTimer) clearTimeout(liveTimer);
+  mode = 'replay';
+  replayId = id;
+  $('runs-msg').textContent = 'Loading run...';
+  fetchJSON('/runs/' + encodeURIComponent(id)).then(function (j) {
+    if (mode !== 'replay' || replayId !== id) return;
+    $('runs-msg').textContent = '';
+    $('back-live').hidden = false;
+    setConn('replay');
+    apply(j);
+    renderRuns();
+  }).catch(function (e) {
+    if (mode !== 'replay' || replayId !== id) return;
+    $('runs-msg').textContent = e && e.status === 404 ? 'That run no longer exists.' : 'Could not load that run.';
+    startLive();
+    refreshRuns();
+  });
+}
+function refreshRuns() {
+  return fetchJSON('/runs').then(function (j) {
+    lastRuns = arr(obj(j).runs).filter(function (r) { return r && typeof r === 'object' && typeof r.run_id === 'string'; });
+    renderRuns();
+  }).catch(function () {
+    $('runs-msg').textContent = 'Run list unavailable.';
+  });
+}
+function doDelete(id) {
+  confirmId = null;
+  fetchStatus('/runs/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'X-Dash-Token': TOKEN } }).then(function (r) {
+    var msg = '';
+    if (r.status === 200) msg = 'Run deleted.';
+    else if (r.status === 403) msg = 'Delete refused (403). Reload the page to get a fresh token.';
+    else if (r.status === 404) msg = 'Run was already gone.';
+    else if (r.status === 409) msg = 'The live run cannot be deleted.';
+    else msg = 'Delete failed (HTTP ' + r.status + ').';
+    $('runs-msg').textContent = msg;
+    if ((r.status === 200 || r.status === 404) && replayId === id) startLive();
+    return refreshRuns();
+  }).catch(function () {
+    $('runs-msg').textContent = 'Delete failed: server unreachable.';
+    renderRuns();
+  });
+}
+function postBind(sessionId) {
+  var msg = $('bind-msg');
+  msg.textContent = 'Switching...';
+  fetchStatus('/bind', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Dash-Token': TOKEN },
+    body: JSON.stringify({ session_id: sessionId })
+  }).then(function (r) {
+    if (r.status === 404) msg.textContent = 'This server does not support switching sessions.';
+    else if (r.status === 403) msg.textContent = 'Switch refused (403). Reload the page.';
+    else if (!r.ok) msg.textContent = 'Switch failed (HTTP ' + r.status + ').';
+    else {
+      msg.textContent = '';
+      sigs = {};
+      if (mode === 'live') { liveGen++; if (liveTimer) clearTimeout(liveTimer); pollLive(liveGen); }
+    }
+  }).catch(function () { msg.textContent = 'Switch failed: server unreachable.'; });
+}
+
+/* ---------- apply a snapshot ---------- */
+function apply(raw) {
+  var snap = normalise(raw);
+  var key = mode + '|' + str(snap.server.run_id) + '|' + snap.session_id;
+  if (key !== runKey) {
+    runKey = key;
+    pulsed.clear();
+    sigs = {};
+    showAllFiles = false;
+    if (selected !== null && !snap.agents.some(function (a) { return a.id === selected; })) selected = null;
+  }
+  lastSnap = snap;
+  [renderHeader, renderAgents, renderGraph, renderPanel, renderPicker, renderFooter].forEach(function (fn) {
+    try { fn(snap); } catch (e) { if (window.console) console.error(fn.name, e); }
+  });
+}
+
+/* ---------- header ---------- */
+function renderHeader(snap) {
+  var srv = snap.server, run = snap.run, totals = snap.totals;
+  $('sess-id').textContent = snap.session_id || str(srv.session_id) || '-';
+  $('transcript').textContent = str(srv.transcript) || '-';
+  $('guessed').hidden = !srv.guessed;
+  $('saving').hidden = !srv.saving;
+
+  var tk = obj(totals.tokens);
+  $('m-tokens').textContent = fmtInt(tk.total);
+  $('m-tokens').setAttribute('title', tokTitle(tk));
+  $('m-tokens-sub').textContent = 'in ' + fmtInt(tk.input) + ' / out ' + fmtInt(tk.output) + ' / cache ' + fmtInt(num(tk.cache_read) + num(tk.cache_write_5m) + num(tk.cache_write_1h));
+
+  var cost = totals.cost_usd;
+  var unknown = typeof cost !== 'number';
+  $('m-cost').textContent = fmtCost(cost);
+  var sub = [];
+  if (unknown) sub.push('no priced model');
+  var unpriced = arr(totals.unpriced_models).map(str);
+  if (totals.cost_partial || unpriced.length) sub.push('partial: unpriced ' + (unpriced.join(', ') || 'models'));
+  if (!sub.length) sub.push('estimate from pricing table');
+  $('m-cost-sub').textContent = sub.join('; ');
+
+  var counts = {};
+  STATES.forEach(function (s) { counts[s] = 0; });
+  snap.agents.forEach(function (a) { counts[stateOf(a.status)]++; });
+  $('m-agents').textContent = String(snap.agents.length) + ' ';
+  var cbox = $('m-counts');
+  clear(cbox);
+  STATES.forEach(function (s) {
+    if (counts[s] > 0) cbox.appendChild(h('span', { class: 'badge st-' + s, text: counts[s] + ' ' + s }));
+  });
+
+  $('m-runstatus').textContent = 'status: ' + (str(run.status) || 'unknown') + (mode === 'replay' ? ' (replay)' : '');
+  renderTimer();
+
+  var c = snap.counters, banners = [];
+  if (srv.guessed) banners.push(['warn', 'Session guessed: the server picked the newest transcript on its own. Check that this is the session you expect' + (arr(srv.candidates).length > 1 ? ', or choose another with the run picker.' : '.')]);
+  if (mode === 'replay') banners.push(['info', 'Replaying saved run ' + str(srv.run_id || replayId) + '. Live updates are paused. Replays have no stalled state.']);
+  if (num(c.unknown_lines) > 0) {
+    var ut = obj(c.unknown_types), parts = Object.keys(ut).slice(0, 6).map(function (k) { return k + ' x' + num(ut[k]); });
+    banners.push(['warn', num(c.unknown_lines) + ' transcript line(s) were not recognised and skipped; the transcript format may have changed.' + (parts.length ? ' Types: ' + parts.join(', ') + '.' : '')]);
+  }
+  if (srv.error) banners.push(['bad', 'Server error: ' + str(srv.error)]);
+  if (changed('banners', banners)) {
+    var bb = $('banners');
+    clear(bb);
+    banners.forEach(function (b) { bb.appendChild(h('p', { class: 'banner ' + b[0], text: b[1] })); });
+  }
+}
+function renderTimer() {
+  var el = $('m-timer');
+  var run = lastSnap ? lastSnap.run : null;
+  var st = run && run.started ? Date.parse(run.started) : NaN;
+  if (isNaN(st)) { el.textContent = '-'; return; }
+  var en;
+  if (run.ended) en = Date.parse(run.ended);
+  else if (mode === 'live' && run.status !== 'ended') en = Date.now();
+  else en = Date.parse(run.last_event);
+  if (isNaN(en)) en = st;
+  el.textContent = fmtDur(Math.max(0, (en - st) / 1000));
+}
+
+function renderPicker(snap) {
+  var srv = snap.server;
+  var cands = arr(srv.candidates).filter(function (c) { return c && typeof c.session_id === 'string'; });
+  var box = $('picker');
+  if (mode !== 'live' || cands.length < 2) { box.hidden = true; return; }
+  box.hidden = false;
+  var cur = str(srv.session_id);
+  if (!changed('picker', [cur, cands])) return;
+  var sel = $('pick');
+  clear(sel);
+  cands.forEach(function (c) {
+    var o = document.createElement('option');
+    o.value = c.session_id;
+    o.textContent = c.session_id + ' (' + fmtTime(c.mtime) + ')' + (c.session_id === cur ? ' - current' : '');
+    sel.appendChild(o);
+  });
+  sel.value = cur;
+}
+
+function renderFooter(snap) {
+  var c = snap.counters, bits = [];
+  ['lines', 'unknown_lines', 'malformed_lines', 'oversize_lines', 'foreign_lines', 'resets', 'files'].forEach(function (k) {
+    if (c[k] !== undefined) bits.push(k.replace('_', ' ') + ': ' + num(c[k]));
+  });
+  var v = str(snap.server.version);
+  $('foot').textContent = (v ? 'server ' + v + ' - ' : '') + 'parser counters: ' + (bits.join(', ') || 'not available');
+}
+
+/* ---------- selection ---------- */
+function selectAgent(id, trigger) {
+  selected = id;
+  selTrigger = trigger || null;
+  showAllFiles = false;
+  if (lastSnap) { sigs.graph = null; sigs.agents = null; renderAgents(lastSnap); renderGraph(lastSnap); renderPanel(lastSnap); }
+  $('panel-h').focus();
+  $('panel-h').scrollIntoView({ block: 'nearest' });
+}
+function closePanel() {
+  var back = selTrigger;
+  selected = null;
+  selTrigger = null;
+  if (lastSnap) { sigs.graph = null; sigs.agents = null; renderAgents(lastSnap); renderGraph(lastSnap); renderPanel(lastSnap); }
+  if (back) {
+    var c = back.indexOf('open:') === 0 ? $('agents-body') : $('graph');
+    var t = findKey(c, back);
+    if (t) t.focus();
+  }
+}
+
+/* ---------- agents table ---------- */
+function renderAgents(snap) {
+  var rows = snap.agents.map(function (a) {
+    return [a.id, a.depth, a.name, a.agent_type, a.description, a.model, a.status, a.current_action, a.tools, a.tokens, a.cost_usd, a.elapsed_s, a.id === selected];
+  });
+  $('agents-empty').hidden = snap.agents.length > 0;
+  if (!changed('agents', rows)) return;
+  var body = $('agents-body');
+  keepFocus(body, function () {
+    clear(body);
+    snap.agents.forEach(function (a) {
+      var tools = obj(a.tools), tok = obj(a.tokens);
+      var terr = num(tools.errors);
+      var name = h('td', null, [
+        h('div', null, h('button', { type: 'button', class: 'link', 'data-key': 'open:' + a.id, 'aria-label': 'Open details for ' + agentName(a), text: agentName(a) })),
+        a.agent_type && a.agent_type !== agentName(a) ? h('div', { class: 'sub', text: str(a.agent_type) }) : null
+      ]);
+      name.firstChild.style.paddingLeft = (Math.min(num(a.depth), 6) * 14) + 'px';
+      name.firstChild.firstChild.addEventListener('click', function (ev) { selectAgent(a.id, 'open:' + a.id); ev.stopPropagation(); });
+      var tr = h('tr', { class: a.id === selected ? 'sel' : '' }, [
+        h('td', null, badge(a.status)),
+        name,
+        h('td', null, h('div', { class: 'trunc', title: str(a.description), text: str(a.description) })),
+        h('td', null, h('div', { class: 'trunc', title: str(a.model), text: str(a.model) || '-' })),
+        h('td', null, h('div', { class: 'trunc', title: str(a.current_action), text: str(a.current_action) || '-' })),
+        h('td', { class: 'num' + (terr > 0 ? ' errcell' : ''), title: terr + ' of ' + num(tools.started) + ' tool calls failed', text: terr }),
+        h('td', { class: 'num', title: tokTitle(tok), text: fmtInt(tok.total) }),
+        h('td', { class: 'num', text: fmtCost(a.cost_usd) }),
+        h('td', { class: 'num', text: fmtDur(a.elapsed_s) })
+      ]);
+      body.appendChild(tr);
+    });
+  });
+}
+
+/* ---------- graph ---------- */
+function dominantOp(r, e, w) {
+  if (e >= w && e >= r && e > 0) return 'edit';
+  if (w >= r && w > 0) return 'write';
+  return 'read';
+}
+function dirOf(p) { var i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : '(root)'; }
+function topOf(p) { var i = p.indexOf('/'); return i > 0 ? p.slice(0, i) : '(root)'; }
+
+function groupFiles(files, keyFn) {
+  var m = new Map();
+  files.forEach(function (f) {
+    var k = keyFn(f.path), g = m.get(k);
+    if (!g) { g = { key: 'g:' + k, label: k + '/', r: 0, e: 0, w: 0, count: 0, agents: new Set(), sample: [] }; m.set(k, g); }
+    g.r += num(f.reads); g.e += num(f.edits); g.w += num(f.writes); g.count++;
+    arr(f.agents).forEach(function (a) { g.agents.add(str(a)); });
+    if (g.sample.length < 12) g.sample.push(f.path);
+  });
+  return Array.from(m.values());
+}
+
+function buildFileNodes(files) {
+  var grouped = false, list;
+  if (files.length <= FILE_CAP) {
+    list = files.map(function (f) {
+      return { key: 'f:' + f.path, label: f.path, r: num(f.reads), e: num(f.edits), w: num(f.writes), count: 1, agents: new Set(arr(f.agents).map(str)), sample: [f.path], group: false };
+    });
+  } else {
+    grouped = true;
+    list = groupFiles(files, dirOf);
+    if (list.length > FILE_CAP) list = groupFiles(files, topOf);
+    if (list.length > FILE_CAP) {
+      list.sort(function (a, b) { return b.count - a.count; });
+      var rest = list.slice(FILE_CAP - 1), keep = list.slice(0, FILE_CAP - 1);
+      var merged = { key: 'g:(other)', label: '(other)/', r: 0, e: 0, w: 0, count: 0, agents: new Set(), sample: [] };
+      rest.forEach(function (g) { merged.r += g.r; merged.e += g.e; merged.w += g.w; merged.count += g.count; g.agents.forEach(function (a) { merged.agents.add(a); }); });
+      keep.push(merged);
+      list = keep;
+    }
+    list.forEach(function (g) { g.group = true; });
+  }
+  return { list: list, grouped: grouped };
+}
+
+function renderGraph(snap) {
+  var agents = snap.agents, byId = new Map();
+  agents.forEach(function (a) { byId.set(a.id, a); });
+  var nodes = snap.graph.nodes.length ? snap.graph.nodes.filter(function (n) { return n && n.id !== undefined; }).map(function (n) {
+    var a = byId.get(str(n.id));
+    return { id: str(n.id), label: a ? agentName(a) : str(n.label) || str(n.id), status: stateOf(a ? a.status : n.status), depth: num(a ? a.depth : n.depth), a: a };
+  }) : agents.map(function (a) { return { id: a.id, label: agentName(a), status: stateOf(a.status), depth: num(a.depth), a: a }; });
+  var edges = snap.graph.edges.length ? snap.graph.edges.map(function (e) { return [str(obj(e).from), str(obj(e).to)]; })
+    : agents.filter(function (a) { return a.parent; }).map(function (a) { return [str(a.parent), a.id]; });
+
+  var fileData = buildFileNodes(snap.files);
+  var sig = [nodes.map(function (n) { return [n.id, n.label, n.status, n.depth, n.a ? n.a.model : '', n.id === selected]; }), edges,
+    fileData.list.map(function (f) { return [f.key, f.r, f.e, f.w, f.count, Array.from(f.agents)]; })];
+  var host = $('graph');
+  if (!changed('graph', sig)) return;
+
+  // layout: columns by depth, rows by depth-first order
+  var ids = new Set(nodes.map(function (n) { return n.id; }));
+  var kids = new Map(), hasParent = new Set();
+  edges.forEach(function (e) {
+    if (!ids.has(e[0]) || !ids.has(e[1])) return;
+    if (!kids.has(e[0])) kids.set(e[0], []);
+    kids.get(e[0]).push(e[1]);
+    hasParent.add(e[1]);
+  });
+  var order = [], seen = new Set();
+  function visit(id) {
+    if (seen.has(id)) return;
+    seen.add(id);
+    order.push(id);
+    (kids.get(id) || []).forEach(visit);
+  }
+  nodes.forEach(function (n) { if (!hasParent.has(n.id)) visit(n.id); });
+  nodes.forEach(function (n) { visit(n.id); });
+  var nodeById = new Map();
+  nodes.forEach(function (n) { nodeById.set(n.id, n); });
+  var depths = Array.from(new Set(nodes.map(function (n) { return n.depth; }))).sort(function (a, b) { return a - b; });
+  var NW = 210, NH = 60, COLW = 270, ROWH = 74, PAD = 16, FW = 200, FH = 16, FROWH = 22;
+  var pos = new Map();
+  order.forEach(function (id, i) {
+    var n = nodeById.get(id);
+    pos.set(id, { x: PAD + depths.indexOf(n.depth) * COLW, y: PAD + i * ROWH, row: i });
+  });
+  var fileX = PAD + depths.length * COLW + 20;
+  fileData.list.forEach(function (f) {
+    var rows = Array.from(f.agents).filter(function (a) { return pos.has(a); }).map(function (a) { return pos.get(a).row; });
+    f.minRow = rows.length ? Math.min.apply(null, rows) : 1e9;
+  });
+  fileData.list.sort(function (a, b) { return a.minRow - b.minRow || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
+  fileData.list.forEach(function (f, i) { f.x = fileX; f.y = PAD + i * FROWH; });
+  var width = fileX + (fileData.list.length ? FW + PAD : 0) + (fileData.list.length ? 0 : PAD);
+  var height = Math.max(order.length * ROWH, fileData.list.length * FROWH) + PAD * 2;
+  if (!nodes.length) { width = 10; height = 10; }
+
+  keepFocus(host, function () {
+    clear(host);
+    host.setAttribute('width', String(Math.ceil(width)));
+    host.setAttribute('height', String(Math.ceil(height)));
+    host.setAttribute('viewBox', '0 0 ' + Math.ceil(width) + ' ' + Math.ceil(height));
+    var eg = sv('g', { class: 'edges' }), ng = sv('g', { class: 'nodes' });
+    host.appendChild(eg);
+    host.appendChild(ng);
+    function curve(x1, y1, x2, y2) {
+      var dx = Math.max(20, Math.min(80, (x2 - x1) / 2));
+      return 'M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2;
+    }
+    edges.forEach(function (e) {
+      var a = pos.get(e[0]), b = pos.get(e[1]);
+      if (!a || !b) return;
+      eg.appendChild(sv('path', { class: 'edge parent', d: curve(a.x + NW, a.y + NH / 2, b.x, b.y + NH / 2) }));
+    });
+    fileData.list.forEach(function (f) {
+      var op = dominantOp(f.r, f.e, f.w);
+      f.agents.forEach(function (aid) {
+        var a = pos.get(aid);
+        if (!a) return;
+        eg.appendChild(sv('path', { class: 'edge ' + op, d: curve(a.x + NW, a.y + NH / 2, f.x, f.y + FH / 2) }));
+      });
+    });
+    nodes.forEach(function (n) {
+      var p = pos.get(n.id), a = n.a || {};
+      var isErr = n.status === 'error', first = isErr && !pulsed.has(n.id);
+      if (isErr) pulsed.add(n.id);
+      var label = 'Agent ' + n.label + ', state ' + n.status + (num(obj(a.tools).errors) ? ', ' + num(obj(a.tools).errors) + ' tool errors' : '') + '. Press Enter for details.';
+      var g = sv('g', {
+        class: 'node st-' + n.status + (n.id === selected ? ' selected' : ''), transform: 'translate(' + p.x + ' ' + p.y + ')',
+        tabindex: '0', role: 'button', 'aria-label': label, 'aria-pressed': n.id === selected ? 'true' : 'false', 'data-key': n.id
+      }, [
+        sv('title', { text: label + (a.description ? ' ' + str(a.description) : '') }),
+        sv('rect', { class: 'selring', x: -5, y: -5, width: NW + 10, height: NH + 10, rx: 12 }),
+        sv('rect', { class: 'box' + (first ? ' pulse' : ''), width: NW, height: NH, rx: 8 }),
+        sv('text', { x: 10, y: 20, text: trunc(n.label, 28) }),
+        sv('text', { class: 'bd', x: 10, y: 38, text: BADGE[n.status] + (num(obj(a.tools).errors) ? '  (' + num(obj(a.tools).errors) + ' tool err)' : '') }),
+        sv('text', { class: 'sub', x: 10, y: 52, text: trunc(a.model || a.agent_type || '', 34) })
+      ]);
+      g.addEventListener('click', function () { selectAgent(n.id, n.id); });
+      g.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') { ev.preventDefault(); selectAgent(n.id, n.id); }
+      });
+      ng.appendChild(g);
+    });
+    fileData.list.forEach(function (f) {
+      var op = dominantOp(f.r, f.e, f.w);
+      var ttl = f.group ? f.label + ': ' + f.count + ' files (reads ' + f.r + ', edits ' + f.e + ', writes ' + f.w + ')' + (f.sample.length ? '\n' + f.sample.join('\n') + (f.count > f.sample.length ? '\n...' : '') : '')
+        : f.label + ' (reads ' + f.r + ', edits ' + f.e + ', writes ' + f.w + ')';
+      ng.appendChild(sv('g', { class: 'fn ' + op + (f.group ? ' group' : ''), transform: 'translate(' + f.x + ' ' + f.y + ')' }, [
+        sv('title', { text: ttl }),
+        sv('rect', { class: 'fbox', width: FW, height: FH, rx: 3 }),
+        sv('text', { x: 6, y: 12, text: f.group ? tail(f.label, 20) + ' (' + f.count + ')' : tail(f.label, 30) + ' [' + op + ']' })
+      ]));
+    });
+  });
+  var note = $('graph-note');
+  if (!nodes.length) note.textContent = 'No agents yet.';
+  else if (fileData.grouped) note.textContent = snap.files.length + ' files are grouped by directory (limit ' + FILE_CAP + ' file nodes). The agent details panel lists every file.';
+  else note.textContent = snap.files.length ? snap.files.length + ' files shown.' : 'No file activity yet.';
+}
+
+function buildLegend() {
+  var box = $('legend');
+  function swatch(cls) {
+    var s = sv('svg', { width: 34, height: 10, 'aria-hidden': 'true' });
+    s.setAttribute('class', 'lg');
+    var p = sv('path', { class: 'edge ' + cls, d: 'M1 5 L33 5', fill: 'none' });
+    p.setAttribute('stroke-width', cls === 'edit' ? '2.2' : '2');
+    var col = cls === 'read' ? 'var(--edge-read)' : cls === 'edit' ? 'var(--edge-edit)' : cls === 'write' ? 'var(--edge-write)' : 'var(--edge-parent)';
+    p.setAttribute('stroke', col);
+    if (cls === 'read') p.setAttribute('stroke-dasharray', '5 4');
+    if (cls === 'write') { p.setAttribute('stroke-dasharray', '1.5 3.5'); p.setAttribute('stroke-linecap', 'round'); }
+    s.appendChild(p);
+    return s;
+  }
+  [['parent', 'spawned'], ['read', 'read'], ['edit', 'edit'], ['write', 'write']].forEach(function (x) {
+    box.appendChild(h('li', null, [swatch(x[0]), x[1]]));
+  });
+  STATES.forEach(function (s) { box.appendChild(h('li', null, badge(s))); });
+}
+
+/* ---------- side panel ---------- */
+function opsText(f) {
+  var b = [];
+  if (num(f.reads)) b.push(num(f.reads) + ' read');
+  if (num(f.edits)) b.push(num(f.edits) + ' edit');
+  if (num(f.writes)) b.push(num(f.writes) + ' write');
+  return b.join(', ') || 'touched';
+}
+function renderPanel(snap) {
+  var body = $('panel-body');
+  var a = null;
+  snap.agents.forEach(function (x) { if (x.id === selected) a = x; });
+  var files = a ? snap.files.filter(function (f) { return arr(f.agents).map(str).indexOf(a.id) >= 0; }) : [];
+  if (!changed('panel', [a, files, showAllFiles, selected])) return;
+  keepFocus(body, function () {
+    clear(body);
+    if (!a) {
+      body.appendChild(h('p', { class: 'empty', text: selected ? 'The selected agent is not part of this run.' : 'Select an agent in the table or the graph.' }));
+      return;
+    }
+    var tools = obj(a.tools), tok = obj(a.tokens), terr = num(tools.errors);
+    var rows = [
+      ['Name', agentName(a)], ['State', badge(a.status)], ['Type', str(a.agent_type) || '-'],
+      ['Description', str(a.description) || '-'], ['Model', str(a.model) || '-'],
+      ['Current action', str(a.current_action) || '-'], ['Parent', str(a.parent) || '-'],
+      ['Elapsed', fmtDur(a.elapsed_s)], ['Messages', fmtInt(a.messages)],
+      ['Tool calls', fmtInt(tools.started) + ' started, ' + fmtInt(tools.open) + ' open'],
+      ['Tokens', fmtInt(tok.total)],
+      ['Input / output', fmtInt(tok.input) + ' / ' + fmtInt(tok.output)],
+      ['Cache read', fmtInt(tok.cache_read)],
+      ['Cache write 5m / 1h', fmtInt(tok.cache_write_5m) + ' / ' + fmtInt(tok.cache_write_1h)],
+      ['Cost (estimate)', fmtCost(a.cost_usd)]
+    ];
+    var dl = h('dl');
+    rows.forEach(function (r) { dl.appendChild(h('dt', { text: r[0] })); dl.appendChild(h('dd', null, r[1])); });
+    body.appendChild(h('div', null, h('button', { type: 'button', 'data-key': 'close', text: 'Close details' })));
+    body.lastChild.firstChild.addEventListener('click', closePanel);
+    body.appendChild(dl);
+
+    body.appendChild(h('h3', { text: 'Errors' }));
+    var errText;
+    if (terr > 0 || a.status === 'error') {
+      errText = (terr > 0 ? terr + ' of ' + fmtInt(tools.started) + ' tool call(s) returned an error. ' : '') +
+        (a.status === 'error' ? 'The agent ended in the error state. ' : '') + 'The dashboard does not store tool output, so the error text is not shown.';
+    } else errText = 'No errors.';
+    body.appendChild(h('p', { class: terr > 0 || a.status === 'error' ? 'errcell' : 'empty', text: errText }));
+
+    body.appendChild(h('h3', { text: 'Files touched (' + files.length + ')' }));
+    if (!files.length) body.appendChild(h('p', { class: 'empty', text: 'None.' }));
+    else {
+      var shown = showAllFiles ? files : files.slice(0, FILE_LIST_CAP);
+      var ul = h('ul', { class: 'filelist', tabindex: '0', 'aria-label': 'Files touched by ' + agentName(a) });
+      shown.forEach(function (f) {
+        ul.appendChild(h('li', null, [h('span', { class: 'mono', text: f.path }), ' ', h('span', { class: 'sub', text: '(' + opsText(f) + ')' })]));
+      });
+      body.appendChild(ul);
+      if (!showAllFiles && files.length > FILE_LIST_CAP) {
+        var more = h('button', { type: 'button', 'data-key': 'more', text: 'Show all ' + files.length + ' files' });
+        more.addEventListener('click', function () { showAllFiles = true; sigs.panel = null; renderPanel(lastSnap); });
+        body.appendChild(more);
+      }
+    }
+  });
+}
+
+/* ---------- past runs ---------- */
+function renderRuns() {
+  var list = $('runs');
+  $('runs-empty').hidden = lastRuns.length > 0;
+  if (!changed('runs', [lastRuns, confirmId, replayId, mode])) return;
+  keepFocus(list, function () {
+    clear(list);
+    lastRuns.forEach(function (r) {
+      var id = r.run_id, isLive = !!r.live, viewing = mode === 'replay' && replayId === id;
+      var li = h('li', { 'aria-current': viewing ? 'true' : null }, [
+        h('div', null, [h('strong', { text: fmtTime(r.started) }), ' ',
+          isLive ? h('span', { class: 'badge st-running', text: 'live' }) : null, ' ',
+          r.partial ? h('span', { class: 'badge st-stalled', text: 'partial' }) : null]),
+        h('div', { class: 'sub', text: num(r.agents) + ' agents, ' + fmtInt(r.tokens && typeof r.tokens === 'object' ? r.tokens.total : r.tokens) + ' tokens, ' + fmtCost(r.cost_usd) + ' (est.), ' + num(r.errors) + ' errors' }),
+        h('div', { class: 'sub mono', text: id })
+      ]);
+      var acts = h('div', { class: 'acts' });
+      if (confirmId === id) {
+        acts.appendChild(h('span', { text: 'Delete this run?' }));
+        var yes = h('button', { type: 'button', class: 'danger', 'data-key': 'yes:' + id, text: 'Yes, delete' });
+        var no = h('button', { type: 'button', 'data-key': 'no:' + id, text: 'Cancel' });
+        yes.addEventListener('click', function () { doDelete(id); });
+        no.addEventListener('click', function () { confirmId = null; renderRuns(); var t = findKey(list, 'del:' + id); if (t) t.focus(); });
+        acts.appendChild(yes);
+        acts.appendChild(no);
+      } else {
+        var rp = h('button', { type: 'button', 'data-key': 'rep:' + id, 'aria-label': 'Replay run ' + id, text: viewing ? 'Replaying' : 'Replay' });
+        var del = h('button', { type: 'button', class: 'danger', 'data-key': 'del:' + id, 'aria-label': 'Delete run ' + id, text: 'Delete' });
+        if (isLive) { del.disabled = true; del.setAttribute('title', 'The live run cannot be deleted'); }
+        rp.addEventListener('click', function () { confirmId = null; startReplay(id); });
+        del.addEventListener('click', function () {
+          confirmId = id;
+          renderRuns();
+          var t = findKey(list, 'no:' + id);
+          if (t) t.focus();
+        });
+        acts.appendChild(rp);
+        acts.appendChild(del);
+      }
+      li.appendChild(acts);
+      list.appendChild(li);
+    });
+  });
+}
+
+/* ---------- wiring ---------- */
+$('back-live').addEventListener('click', function () { setConn('connecting'); startLive(); });
+$('pick').addEventListener('change', function (ev) { postBind(ev.target.value); });
+buildLegend();
+setInterval(renderTimer, 1000);
+setInterval(refreshRuns, 10000);
+refreshRuns();
+startLive();
+})();
+</script>
+</body>
+</html>
