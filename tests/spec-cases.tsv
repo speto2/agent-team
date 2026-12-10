@@ -1,4 +1,4 @@
-# Columns (tab-separated): name, host (claude|nohost), args text, expected JSON.
+# Columns (tab-separated): name, host (claude|agy|nohost), args text, expected JSON.
 # Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null).
 # Lines starting with # and blank lines are ignored. Run: python3 tests/parse-spec.py --test
 plain-goal	claude	fix the failing date test	{"stop":null,"goal":"fix the failing date test","roles":[],"model":null}
@@ -47,3 +47,9 @@ plain-removed-even-with-model-bad	claude	fix it use opus for all subagents model
 plain-per-role	claude	have the reviewer use opus	{"stop":"per-role","extra":"Per-role models go in roles:, for example roles: reviewer (<model>)."}
 plain-per-role-should	claude	fix it, only the tester should use haiku	{"stop":"per-role"}
 usage-beats-per-role	claude	have the reviewer use opus roles:	{"stop":"usage"}
+agy-model-ok	agy	g model: flash	{"stop":null,"model":"flash"}
+agy-role-model	agy	g roles: scout (flash_lite), fixer (pro)	{"stop":null,"roles":["scout (flash_lite)","fixer (pro)"]}
+agy-model-bad	agy	g model: haiku	{"stop":"allowed-host","extra":"Allowed on this host: models inherit, flash_lite, flash, pro; efforts none"}
+agy-effort-rejected	agy	g model: flash high	{"stop":"allowed-host"}
+agy-plain-all-model	agy	fix it, use flash for all subagents	{"stop":null,"goal":"fix it,","model":"flash"}
+agy-plain-misspelled	agy	fix it, use flash_lit for all subagents	{"stop":null,"goal":"fix it,","model":"flash_lite"}

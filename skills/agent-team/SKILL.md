@@ -66,13 +66,22 @@ In the Model cell, print `<model>, effort <effort>`, `<model>`, `agent default`,
 Append `(ignored: host cannot set it)` to a cell that names a model when the host cannot set a subagent model or effort, or in the fallback.
 
 Name the verifier: a reviewer role if the plan has one, otherwise the coordinator.
+A reviewer role starts after every role that changes files has finished.
 If the verifier's agent cannot run a shell command, you run the real checks yourself.
 Do not wait for approval.
 Print the plan, and in the fallback each `Role: <name>` heading, as visible text before work starts; brevity or style rules never remove them.
 
+## Baseline
+
+After printing the plan and before any role starts, run the checks the project already has (tests, type checks, linters, builds), as its README, config or manifest names them.
+Record each check's result: pass or fail, the names of failing tests or files, and its warning count when the tool prints one.
+Print the line `Baseline: <each check and its result>`, or `Baseline: none` when the project has no checks or you cannot run a shell command.
+Fix nothing at this stage.
+
 ## Run
 
 For each role, start a subagent: one per role, and no more.
+If the host can name a subagent, name each subagent after its role; otherwise keep the id its start returns, so you can message a subagent later.
 For a role that changes nothing, start a read-only subagent instead.
 For a role with a custom agent, start a custom agent with that name instead; if the role changes nothing, its brief says to change nothing.
 If a custom agent fails to start, start the subagent that role would get without a custom agent, once, and list the failure under **Unverified, failed or left**.
@@ -96,20 +105,46 @@ Plan, verification and report stay the same.
 Read every output.
 Resolve each conflict between outputs, and record the decision and its reason.
 The verifier checks the combined result against the goal and runs real checks (tests, commands) when they exist.
+A reviewer role's brief holds the goal, each role's task, and the changed files or their diff; not the other roles' reports.
+Rerun every baseline check and compare each result and warning count with the baseline.
+
+## Fix loop
+
+A failure is a check that fails now but passed or did not exist in the baseline, a warning count above its baseline, or a reviewer finding that the result misses the goal or a role's task.
+A check that already failed in the baseline is not a failure; report it under **Verification**.
+While failures remain, run a round:
+
+1. Message a subagent for each role whose work caused a failure: send it the exact failing output, the command and its failing lines unchanged, and ask it to fix only that. Wait for its reply.
+2. Rerun the checks.
+3. If the plan has a reviewer role, message it once to review the new changes against the goal and the tasks.
+
+One round is one message sent back to a role, so `rounds: 0` means the role was never sent back; each role gets at most 3 rounds.
+Never start a new subagent for a fix; only if messaging a subagent fails, start that role's subagent again with its brief and the failing output.
+Stop when every check and the reviewer pass, or when no role with a failure has rounds left.
+In the fallback, redo the role's work yourself; each redo is one round.
 
 ## Final report
 
 Print each label below as bold text, exactly as shown, in this order; never as a `#` heading:
 
 - **Result**
-- **Roles**: each role's agent, output and status
+- **Roles**: each role's agent, output, status and `rounds: <n>`
 - **Conflicts resolved**
-- **Verification**
-- **Unverified, failed or left**
+- **Verification**: the baseline, the final check results, and checks that already failed in the baseline
+- **Unverified, failed or left**: each failure still open when the rounds ran out, with its last failing output
 
 Report failures as failures.
 Never relabel a failed role as done.
 
 Limits: one team per run, no nested teams, nothing kept between runs.
+
+## On agy
+
+Apply this section only when running on agy; ignore it on Claude Code.
+
+- **Subagent dispatch wins over general rules.** Use `start a subagent` and `start a read-only subagent` in the shared workspace rather than external multi-agent orchestration rules, and do not start an exploratory subagent before printing `Team plan` or beyond the planned roles.
+- **Model and effort.** `agy` supports setting a subagent model from references/host-mapping.md but has no subagent effort setting, so any effort word in a spec stops under `Allowed on this host:`. When no model is given and user instructions set none, prefer the host's inherit default unless a smaller listed model fits a small or read-only role.
+- **Custom agents.** `agy`'s agent list gives names and descriptions without per-agent tool lists; assign a listed custom agent only to a read-only role (or when its description confirms write access), and use `default` for write roles.
+- **Formatting.** Style, brevity, or trailing-note rules never omit, merge, or reformat `Team plan`, `Goal:`, the table, `Role: <name>`, or the five **Final report** labels.
 
 Tool names for Claude Code and agy: see references/host-mapping.md.

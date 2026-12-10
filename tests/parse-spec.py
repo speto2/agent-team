@@ -6,7 +6,7 @@ is parsed by the LLM at run time; this file pins down what the rules mean so
 tests can compare. Python 3.12 stdlib only; no network; no LLM.
 
 Usage:
-  python3 tests/parse-spec.py [--host claude|nohost] "<args text>"
+  python3 tests/parse-spec.py [--host claude|agy|nohost] "<args text>"
   python3 tests/parse-spec.py --test [--cases FILE]
 
 Output (one JSON object):
@@ -80,10 +80,20 @@ def load_values():
         if not vals:
             sys.exit(f"parse-spec: no '- Claude Code {key}:' values in {MAPPING}")
         out[key] = vals
-    return out["model"], out["effort"]
+    m_agy = re.search(r"^- agy model: (.+)$", text, re.M)
+    agy_models = re.findall(r"`([^`]+)`", m_agy.group(1)) if m_agy else []
+    if not agy_models:
+        sys.exit(f"parse-spec: no '- agy model:' values in {MAPPING}")
+    return out["model"], out["effort"], agy_models
 
 
-MODELS, EFFORTS = load_values()
+MODELS, EFFORTS, AGY_MODELS = load_values()
+
+
+def host_lists(host):
+    if host == "agy":
+        return AGY_MODELS, []
+    return MODELS, EFFORTS
 
 
 def canon(word, values):
@@ -93,33 +103,33 @@ def canon(word, values):
     return None
 
 
-def fuzzy_model(word):
-    exact = canon(word, MODELS)
+def fuzzy_model(word, models=MODELS, efforts=EFFORTS):
+    exact = canon(word, models)
     if exact:
         return exact
-    if canon(word, EFFORTS):
+    if canon(word, efforts):
         return None
-    best = max(MODELS, key=lambda v: difflib.SequenceMatcher(None, word.lower(), v).ratio())
+    best = max(models, key=lambda v: difflib.SequenceMatcher(None, word.lower(), v).ratio())
     if difflib.SequenceMatcher(None, word.lower(), best.lower()).ratio() >= 0.8:
         return best
     return None
 
 
-def consume(tokens, bare_effort):
+def consume(tokens, bare_effort, models=MODELS, efforts=EFFORTS):
     """Read '<model> [<effort>] [effort]' or '<effort> effort' from tokens.
     Returns (model, effort, n_tokens) or None."""
     if not tokens:
         return None
     t = [x.lower() for x in tokens]
-    model = fuzzy_model(tokens[0])
+    model = fuzzy_model(tokens[0], models, efforts)
     if model:
         n, effort = 1, None
-        if len(t) > 1 and canon(tokens[1], EFFORTS):
-            effort, n = canon(tokens[1], EFFORTS), 2
+        if len(t) > 1 and canon(tokens[1], efforts):
+            effort, n = canon(tokens[1], efforts), 2
         if len(t) > n and t[n] == "effort" and effort:
             n += 1
         return model, effort, n
-    eff = canon(tokens[0], EFFORTS)
+    eff = canon(tokens[0], efforts)
     if eff:
         if len(t) > 1 and t[1] == "effort":
             return None, eff, 2
@@ -135,12 +145,12 @@ PAT_P1 = re.compile(r"\b(?:have|let|make|get|tell|ask)\s+(?:the\s+)?(?P<who>[\w-
 PAT_P2 = re.compile(r"\b(?:the|only)\s+(?P<who>[\w-]+(?:\s[\w-]+){0,2}?)\s+(?:should|must|will)\s+use\s+(?P<w>[\w-]+)", re.I)
 
 
-def plain_words(text):
+def plain_words(text, models=MODELS, efforts=EFFORTS):
     """Returns (text_without_phrases, spec|None, per_role_bool)."""
     spans, model, effort = [], None, None
     for m in PAT_A.finditer(text):
         toks = m.group(1).split()
-        r = consume(toks, True)
+        r = consume(toks, True, models, efforts)
         if r and r[2] == len(toks):
             spans.append((m.start(), m.end()))
             model, effort = r[0] or model, r[1] or effort
@@ -153,7 +163,7 @@ def plain_words(text):
             words.append(t.group())
             ends.append(m.end() + t.end())
             prev = t.end()
-        r = consume(words, False)
+        r = consume(words, False, models, efforts)
         if r:
             spans.append((m.start(), ends[r[2] - 1]))
             model, effort = r[0] or model, r[1] or effort
@@ -166,20 +176,23 @@ def plain_words(text):
             who = m.group("who").lower()
             if who in GROUP_SUBJECTS:
                 continue
-            if fuzzy_model(m.group("w")) or canon(m.group("w"), EFFORTS):
+            if fuzzy_model(m.group("w"), models, efforts) or canon(m.group("w"), efforts):
                 per_role = True
     spec = {"model": model, "effort": effort} if (model or effort) else None
     return text, spec, per_role
 
 
-def fmt_values():
-    return f"models {', '.join(MODELS)}; efforts {', '.join(EFFORTS)}"
+def fmt_values(host="claude"):
+    models, efforts = host_lists(host)
+    eff_s = ", ".join(efforts) if efforts else "none"
+    return f"models {', '.join(models)}; efforts {eff_s}"
 
 
 def check_spec(words, host):
     """Returns canonical spec dict or None if the values are not allowed."""
-    m = canon(words[0], MODELS)
-    e = canon(words[1], EFFORTS) if len(words) > 1 else None
+    models, efforts = host_lists(host)
+    m = canon(words[0], models)
+    e = canon(words[1], efforts) if len(words) > 1 else None
     if m is None or (len(words) > 1 and e is None):
         return None
     return {"model": m, "effort": e}
@@ -193,7 +206,8 @@ def parse(text, host="claude"):
         i = text.rfind(" model:")
         model_text = text[i + len(" model:"):].strip()
         text = text[:i]
-    text, plain_spec, per_role = plain_words(text)
+    models, efforts = host_lists(host)
+    text, plain_spec, per_role = plain_words(text, models, efforts)
     if " roles:" in text:
         i = text.rfind(" roles:")
         items, text = text[i + len(" roles:"):], text[:i]
@@ -243,14 +257,15 @@ def parse(text, host="claude"):
         res["stop"], res["extra_line"] = "per-role", PER_ROLE_LINE
         return res
 
-    stop = "allowed-host" if host == "claude" else "allowed-values"
-    head = LINES["host"] if host == "claude" else LINES["values"]
+    can_set = host in ("claude", "agy")
+    stop = "allowed-host" if can_set else "allowed-values"
+    head = LINES["host"] if can_set else LINES["values"]
     for i, (n, sw) in enumerate([(None, model_words)] + roles):
         if sw is None:
             continue
         spec = check_spec(sw, host)
         if spec is None:
-            res["stop"], res["extra_line"] = stop, f"{head} {fmt_values()}"
+            res["stop"], res["extra_line"] = stop, f"{head} {fmt_values(host)}"
             return res
         if n is None:
             res["model_spec"] = spec
@@ -300,8 +315,8 @@ def main(argv):
         a = args.pop(0)
         if a == "--host":
             host = args.pop(0)
-            if host not in ("claude", "nohost"):
-                sys.exit("parse-spec: --host must be claude or nohost")
+            if host not in ("claude", "agy", "nohost"):
+                sys.exit("parse-spec: --host must be claude, agy, or nohost")
         elif a == "--test":
             test = True
         elif a == "--cases":

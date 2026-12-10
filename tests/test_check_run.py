@@ -42,18 +42,50 @@ class T(unittest.TestCase):
 
     def test_fail_cases(self):
         want = {
-            "fail-late-plan.jsonl": ["R3", "R4", "R5", "R6"],
+            "fail-late-plan.jsonl": ["R12", "R3", "R4", "R5", "R6"],
             "fail-count.jsonl": ["R6"],
             "fail-model.jsonl": ["R7"],
             "fail-agent.jsonl": ["R8"],
             "fail-report-heading.jsonl": ["R9"],
             "fail-report-order.jsonl": ["R9"],
-            "fail-stop-agent.jsonl": ["R1", "R3", "R4", "R5", "R6", "R9"],
+            "fail-stop-agent.jsonl": ["R1", "R12", "R3", "R4", "R5", "R6", "R9"],
             "fail-no-table.jsonl": ["R5", "R6"],
         }
         for n, ids in want.items():
             code, d = run(n)
             self.assertEqual((code, failed(d)), (1, ids), n)
+
+    def test_fix_loop_pass(self):
+        for n in ("pass-fix-loop.jsonl", "pass-message-retry.jsonl"):
+            code, d = run(n)
+            self.assertEqual((code, failed(d)), (0, []), n)
+        rows = {r["role"]: r["rounds"] for r in run("pass-fix-loop.jsonl")[1]["runs"][0]["rows"]}
+        # fixer messaged by name, reviewer by agentId from its Agent result
+        self.assertEqual(rows, {"fixer": 1, "reviewer": 1})
+
+    def test_name_beats_description(self):
+        # reviewer's description says "Review fixer diff"; its Agent name must win
+        code, d = run("pass-name-match.jsonl")
+        self.assertEqual((code, failed(d)), (0, []))
+        calls = {r["role"]: r["calls"] for r in d["runs"][0]["rows"]}
+        self.assertEqual(calls, {"fixer": 1, "reviewer": 1})
+
+    def test_fix_loop_fail(self):
+        want = {
+            "fail-no-baseline.jsonl": ["R12"],
+            "fail-over-budget.jsonl": ["R13"],
+            "fail-unknown-target.jsonl": ["R13"],
+            "fail-rounds-mismatch.jsonl": ["R14"],
+            "fail-no-rounds.jsonl": ["R14"],
+            "fail-new-agent-for-fix.jsonl": ["R14", "R6"],
+        }
+        for n, ids in want.items():
+            code, d = run(n)
+            self.assertEqual((code, failed(d)), (1, ids), n)
+
+    def test_stop_skips_loop_checks(self):
+        st = {c["id"]: c["status"] for c in run("pass-stop.jsonl")[1]["runs"][0]["checks"]}
+        self.assertEqual([st[i] for i in ("R12", "R13", "R14")], ["SKIP"] * 3)
 
     def test_all_flag(self):
         code, d = run("pass-multi.jsonl", "--all")
