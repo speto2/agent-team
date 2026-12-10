@@ -1,0 +1,1 @@
+{"agentType": "reviewer", "description": "Review code", "spawnDepth": 1, "toolUseId": "tu_agent1", "model": "sonnet", "name": "rev"}

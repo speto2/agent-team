@@ -1,5 +1,5 @@
 # Columns (tab-separated): name, host (claude|agy|nohost), args text, expected JSON.
-# Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null).
+# Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null), dashboard (true when the standalone --dashboard word was given, else false), dashboard_line (the line printed for the flag on a host that is not Claude Code, else null).
 # Lines starting with # and blank lines are ignored. Run: python3 tests/parse-spec.py --test
 plain-goal	claude	fix the failing date test	{"stop":null,"goal":"fix the failing date test","roles":[],"model":null}
 roles-basic	claude	fix it roles: researcher, implementer, reviewer	{"stop":null,"goal":"fix it","roles":["researcher","implementer","reviewer"]}
@@ -53,3 +53,29 @@ agy-model-bad	agy	g model: haiku	{"stop":"allowed-host","extra":"Allowed on this
 agy-effort-rejected	agy	g model: flash high	{"stop":"allowed-host"}
 agy-plain-all-model	agy	fix it, use flash for all subagents	{"stop":null,"goal":"fix it,","model":"flash"}
 agy-plain-misspelled	agy	fix it, use flash_lit for all subagents	{"stop":null,"goal":"fix it,","model":"flash_lite"}
+dash-none	claude	fix the failing date test	{"stop":null,"goal":"fix the failing date test","dashboard":false,"dashboard_line":null}
+dash-start	claude	--dashboard fix the failing date test	{"stop":null,"goal":"fix the failing date test","dashboard":true,"dashboard_line":null}
+dash-middle	claude	fix the --dashboard failing date test	{"stop":null,"goal":"fix the failing date test","dashboard":true}
+dash-end	claude	fix the failing date test --dashboard	{"stop":null,"goal":"fix the failing date test","dashboard":true}
+dash-twice	claude	fix --dashboard it --dashboard	{"stop":null,"goal":"fix it","dashboard":true}
+dash-before-roles	claude	fix it --dashboard roles: a, b	{"stop":null,"goal":"fix it","roles":["a","b"],"dashboard":true}
+dash-after-roles	claude	fix it roles: a, b --dashboard	{"stop":null,"goal":"fix it","roles":["a","b"],"dashboard":true}
+dash-in-roles-list	claude	fix it roles: a, --dashboard	{"stop":null,"goal":"fix it","roles":["a"],"dashboard":true}
+dash-before-model	claude	fix it --dashboard model: opus high	{"stop":null,"goal":"fix it","model":"opus high","dashboard":true}
+dash-after-model	claude	fix it model: opus high --dashboard	{"stop":null,"goal":"fix it","model":"opus high","dashboard":true}
+dash-roles-and-model	claude	fix it --dashboard roles: a (haiku), b model: opus high	{"stop":null,"goal":"fix it","roles":["a (haiku)","b"],"model":"opus high","dashboard":true}
+dash-plain-words	claude	fix it use opus for all subagents --dashboard	{"stop":null,"goal":"fix it","model":"opus","dashboard":true}
+dash-plural-not-flag	claude	fix it --dashboards	{"stop":null,"goal":"fix it --dashboards","dashboard":false}
+dash-glued-not-flag	claude	fix x--dashboard	{"stop":null,"goal":"fix x--dashboard","dashboard":false}
+dash-equals-not-flag	claude	fix it --dashboard=1	{"stop":null,"goal":"fix it --dashboard=1","dashboard":false}
+dash-comma-not-flag	claude	fix it, --dashboard, then stop	{"stop":null,"goal":"fix it, --dashboard, then stop","dashboard":false}
+dash-case-sensitive	claude	fix it --Dashboard	{"stop":null,"goal":"fix it --Dashboard","dashboard":false}
+dash-only	claude	--dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
+dash-usage-stop	claude	g model: opus high extra --dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
+dash-value-stop	claude	--dashboard g model: gpt	{"stop":"allowed-host","dashboard":true,"dashboard_line":null}
+dash-nohost	nohost	fix it --dashboard	{"stop":null,"goal":"fix it","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}
+dash-nohost-roles-model	nohost	--dashboard fix it roles: a, b model: opus	{"stop":null,"goal":"fix it","roles":["a","b"],"model":"opus","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}
+dash-nohost-none	nohost	fix it	{"stop":null,"goal":"fix it","dashboard":false,"dashboard_line":null}
+dash-nohost-value-stop	nohost	g model: gpt --dashboard	{"stop":"allowed-values","dashboard":true,"dashboard_line":null}
+dash-nohost-usage-stop	nohost	--dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
+dash-agy	agy	fix it --dashboard model: flash	{"stop":null,"goal":"fix it","model":"flash","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}

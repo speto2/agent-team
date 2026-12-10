@@ -11,6 +11,7 @@ You are the coordinator.
 ## Input
 
 The goal is the text after `/agent-team`.
+Before any split below, if the text has the standalone word `--dashboard` (set apart by spaces or the ends of the text; `--dashboards` and `x--dashboard` are not it), remove it and one adjacent space wherever it appears, and set the dashboard flag.
 If the text contains ` model:`, split it at the last ` model:` first: the text after is the model spec, `<model>` or `<model> <effort>`, and the text before is the goal, which the steps below work on in order.
 Plain words that clearly ask all the subagents to use a model, and optionally an effort, also give the model spec, even when the model word is misspelled (close to a listed model name); plain words that ask for an effort but no model give a spec of that effort alone.
 A model name that only appears in the goal does not give a model spec, and ` model:` wins over plain words: the plain-words spec, effort included, is dropped.
@@ -23,10 +24,11 @@ If an item ends in `(...)`, the text inside is that role's spec, `<model>` or `<
 Remove duplicate role names, keeping the first-seen order and the first item's spec.
 
 ```
-Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]
+Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]] [--dashboard]
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
   model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
+  --dashboard  optional, a standalone word anywhere in the text; Claude Code only; starts a local live dashboard and prints its URL
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -79,6 +81,16 @@ Print the line `Baseline: <each check and its result>`, or `Baseline: none` when
 Fix nothing at this stage.
 
 ## Run
+
+If the dashboard flag is set and the host is Claude Code, before the first role starts run exactly one shell command, this one as written, and print the one line it outputs:
+
+```
+d="$(realpath "$HOME/.claude/skills/agent-team" 2>/dev/null)/../../dashboard"; if [ -f "$d/server.py" ]; then python3 "$d/server.py" --launch --session "$CLAUDE_CODE_SESSION_ID" 2>/dev/null || echo "dashboard unavailable: could not start"; else echo "dashboard unavailable: not found"; fi
+```
+
+If the dashboard flag is set on any other host, print `dashboard unavailable: Claude Code only` and go on.
+Never wait on, read or depend on the dashboard, and never let it fail or stop the run.
+Without the flag, do nothing for the dashboard.
 
 For each role, start a subagent: one per role, and no more.
 If the host can name a subagent, name each subagent after its role; otherwise keep the id its start returns, so you can message a subagent later.

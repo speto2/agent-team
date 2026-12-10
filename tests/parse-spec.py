@@ -14,7 +14,15 @@ Output (one JSON object):
    "goal": str,
    "roles": [{"name": str, "spec": {"model": str|null, "effort": str|null}|null}],
    "model_spec": {"model": str|null, "effort": str|null}|null,
-   "extra_line": str|null}
+   "extra_line": str|null,
+   "dashboard": bool,
+   "dashboard_line": str|null}
+Dashboard flag: a standalone "--dashboard" word (whitespace or a text end on both sides) anywhere
+in the text is removed, with one adjacent space, before the model and roles splits, and sets
+"dashboard": true (default false). "--dashboards", "x--dashboard" and "--dashboard," are not the
+flag and stay in the text. The flag is parsed the same on every host. "dashboard_line" is the line
+SKILL.md prints for the flag on a host that is not Claude Code (read from SKILL.md); it is null on
+Claude Code (the launch command prints its own line), without the flag, and when the run stops.
 Model and effort values are printed in the case written in host-mapping.md and
 are read from that file at run time (the "- Claude Code model:" and
 "- Claude Code effort:" bullets); the script exits with an error if they are
@@ -67,6 +75,21 @@ def load_lines():
 
 LINES = load_lines()
 PER_ROLE_LINE = LINES["per_role"]
+
+
+def load_dashboard_note():
+    """The line printed for --dashboard on a host that is not Claude Code, read from SKILL.md."""
+    m = re.search(r"any other host, print `(dashboard unavailable: [^`]+)`", SKILL.read_text(encoding="utf-8"))
+    if not m:
+        sys.exit(f"parse-spec: no 'any other host, print `dashboard unavailable: ...`' in {SKILL}")
+    return m.group(1)
+
+
+DASHBOARD_NOTE = load_dashboard_note()
+# Standalone word: at the start of the text or after whitespace, and followed by whitespace or the end.
+# The whitespace before it goes with it ("one adjacent space"); a leading flag leaves its trailing space,
+# which parse_text() strips.
+DASHBOARD_RE = re.compile(r"(?:^|\s)--dashboard(?=\s|$)")
 
 
 def load_values():
@@ -199,6 +222,18 @@ def check_spec(words, host):
 
 
 def parse(text, host="claude"):
+    """Strip the standalone --dashboard flag first (before every split), then parse the rest."""
+    text = text.strip()
+    flag = DASHBOARD_RE.search(text) is not None
+    res = parse_text(DASHBOARD_RE.sub("", text), host)
+    res["dashboard"] = flag
+    # Claude Code launches the dashboard (its own output line); any other host prints a note and goes on.
+    # Nothing is printed when the run stops on a usage or value error.
+    res["dashboard_line"] = DASHBOARD_NOTE if flag and host != "claude" and res["stop"] is None else None
+    return res
+
+
+def parse_text(text, host="claude"):
     res = {"stop": None, "goal": "", "roles": [], "model_spec": None, "extra_line": None}
     text = text.strip()
     model_text = None
@@ -296,6 +331,7 @@ def run_tests(path):
             "stop": got["stop"], "goal": got["goal"],
             "roles": [r["name"] + (f" ({render_spec(r['spec'])})" if r["spec"] else "") for r in got["roles"]],
             "model": render_spec(got["model_spec"]), "extra": got["extra_line"],
+            "dashboard": got["dashboard"], "dashboard_line": got["dashboard_line"],
         }
         want = json.loads(expect)
         diffs = [f"{k}: want {v!r} got {flat[k]!r}" for k, v in want.items() if flat.get(k, "<bad key>") != v]
