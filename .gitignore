@@ -5,3 +5,10 @@ docs/
 # eval cache (tests/eval/run-evals.py)
 tests/eval/.cache/
 __pycache__/
+
+# Impeccable (local install)
+.agent/
+.agents/
+.impeccable/
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
