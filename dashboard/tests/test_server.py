@@ -6,6 +6,7 @@ The real state dir, ~/.claude and port 8765 are never touched; CLAUDE_CODE_SESSI
 """
 import http.client
 import importlib.util
+import io
 import json
 import os
 import re
@@ -18,11 +19,13 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASH = os.path.normpath(os.path.join(HERE, os.pardir))
 FIX = os.path.join(HERE, "fixtures", "basic")
+AGY_FIX = os.path.join(HERE, "fixtures", "agy")
 SERVER_PY = os.path.join(DASH, "server.py")
 
 if DASH not in sys.path:
@@ -160,7 +163,8 @@ class TestHealthAndState(Base):
     def test_health_shape_and_version(self):
         status, body, _ = self.get_json("/health")
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"app": "agent-team-dashboard", "version": server.VERSION, "pid": os.getpid()})
+        self.assertEqual(body, {"app": "agent-team-dashboard", "version": server.VERSION,
+                                "pid": os.getpid(), "host": "claude"})
 
     def test_state_is_folded_fixture(self):
         self.app.tick()
@@ -992,6 +996,228 @@ class TestEndToEndProcess(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertEqual(len(r.stdout.splitlines()), 1)
         self.assertTrue(r.stdout.startswith("dashboard unavailable: port %d is in use" % self.port), r.stdout)
+
+    def test_launch_agy_rebind_and_host_switch_replace(self):
+        brain, _ = make_agy_projects(self.tmp)
+        other_p = os.path.join(brain, "conv-main-2", ".system_generated", "logs", "transcript.jsonl")
+        os.makedirs(os.path.dirname(other_p))
+        put(other_p, "\n".join([
+            json.dumps({"step_index": 0, "type": "USER_INPUT", "status": "DONE",
+                        "created_at": "2026-12-10T07:00:00Z", "content": "hi"}),
+            json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T07:00:01Z", "model": "gemini-4-neon-medium",
+                        "input_tokens": 12, "output_tokens": 3}),
+        ]) + "\n")
+        url = "http://127.0.0.1:%d/" % self.port
+        agy_args = ["--port", str(self.port), "--state-dir", self.state, "--projects-dir", brain,
+                    "--cwd", "/work/proj", "--host", "agy"]
+        r = self.run_server("--launch", "--session", "conv-main-1", *agy_args)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, url + "\n", ""))
+        pid1 = self.server_pid()
+        self.assertTrue(pid1 and server.cmdline_is_server(server.read_cmdline(pid1)))
+        kind, health = server.probe(self.port)
+        self.assertEqual((kind, health["host"], health["pid"]), ("ours", "agy", pid1))
+
+        def fetch_state(pred):
+            end = time.time() + 6
+            snap = {}
+            while time.time() < end:
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+                try:
+                    conn.request("GET", "/state", headers={"Host": "127.0.0.1:%d" % self.port})
+                    snap = json.loads(conn.getresponse().read())
+                finally:
+                    conn.close()
+                if pred(snap):
+                    return snap
+                time.sleep(0.1)
+            return snap
+
+        snap1 = fetch_state(lambda s: len(s.get("agents") or []) == 2)
+        self.assertEqual(snap1["server"]["session_id"], "conv-main-1")
+        self.assertEqual(len(snap1["agents"]), 2)
+
+        # Rebind on same host reuses the running process
+        r2 = self.run_server("--launch", "--session", "conv-main-2", *agy_args)
+        self.assertEqual((r2.returncode, r2.stdout, r2.stderr), (0, url + "\n", ""))
+        self.assertEqual(self.server_pid(), pid1)
+        snap2 = fetch_state(lambda s: s.get("server", {}).get("session_id") == "conv-main-2")
+        self.assertEqual(snap2["server"]["session_id"], "conv-main-2")
+
+        # Switching to claude replaces the agy server with a new pid
+        r3 = self.run_server("--launch", "--session", "sess-basic", *self.common())
+        self.assertEqual((r3.returncode, r3.stdout, r3.stderr), (0, url + "\n", ""))
+        pid2 = self.server_pid()
+        self.assertTrue(pid2 and pid2 != pid1)
+        kind2, health2 = server.probe(self.port)
+        self.assertEqual((kind2, health2["host"], health2["pid"]), ("ours", "claude", pid2))
+        snap3 = fetch_state(lambda s: len(s.get("agents") or []) == 3)
+        self.assertEqual(snap3["server"]["session_id"], "sess-basic")
+
+        r4 = self.run_server("--stop", "--state-dir", self.state)
+        self.assertEqual(r4.returncode, 0, r4.stdout + r4.stderr)
+        self.assertEqual(server.probe(self.port)[0], "free")
+
+
+def make_agy_projects(tmp):
+    root = os.path.join(tmp, "brain")
+    shutil.copytree(AGY_FIX, root)
+    main_p = os.path.join(root, "conv-main-1", ".system_generated", "logs", "transcript.jsonl")
+    with open(main_p, encoding="utf-8") as f:
+        text = f.read().replace("/AGY_FIXTURE_ROOT", urllib.parse.quote(root))
+    with open(main_p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return root, main_p
+
+
+class TestAgyHost(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="dash-agy-srv-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.brain, self.main_p = make_agy_projects(self.tmp)
+        self.state = os.path.join(self.tmp, "state")
+        self.static = make_static(self.tmp)
+        self.clock = Clock()
+
+    def test_parse_args_and_child_command(self):
+        self.assertEqual(server.parse_args([]).host, "claude")
+        self.assertEqual(server.parse_args(["--host", "agy"]).host, "agy")
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", new=io.StringIO()):
+            server.parse_args(["--host", "invalid"])
+        c_cmd = server.child_command(server.parse_args([]), 8765, self.state)
+        self.assertNotIn("--host", c_cmd)
+        a_cmd = server.child_command(server.parse_args(["--host", "agy"]), 8765, self.state)
+        self.assertIn("--host", a_cmd)
+        self.assertEqual(a_cmd[a_cmd.index("--host") + 1], "agy")
+
+    def test_default_projects_dir_hosts(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(server.PROJECTS_ENV, None)
+            os.environ.pop(server.AGY_DIR_ENV, None)
+            self.assertTrue(server.default_projects_dir("claude").endswith(os.path.join(".claude", "projects")))
+            self.assertTrue(server.default_projects_dir("agy").endswith(
+                os.path.join(".gemini", "antigravity-cli", "brain")))
+        with mock.patch.dict(os.environ, {server.AGY_DIR_ENV: "/custom/agy"}, clear=False):
+            os.environ.pop(server.PROJECTS_ENV, None)
+            self.assertEqual(server.default_projects_dir("agy"), "/custom/agy/brain")
+        with mock.patch.dict(os.environ, {server.PROJECTS_ENV: "/override", server.AGY_DIR_ENV: "/custom/agy"}):
+            self.assertEqual(server.default_projects_dir("agy"), "/override")
+
+    def test_plan_launch_host_switch_replaces(self):
+        h_claude = {"app": server.APP, "version": server.VERSION, "pid": 5, "host": "claude"}
+        h_agy = {"app": server.APP, "version": server.VERSION, "pid": 5, "host": "agy"}
+        h_legacy = {"app": server.APP, "version": server.VERSION, "pid": 5}
+        self.assertEqual(server.plan_launch("ours", h_claude, host="claude"), "reuse")
+        self.assertEqual(server.plan_launch("ours", h_legacy, host="claude"), "reuse")
+        self.assertEqual(server.plan_launch("ours", h_agy, host="agy"), "reuse")
+        self.assertEqual(server.plan_launch("ours", h_claude, host="agy"), "replace")
+        self.assertEqual(server.plan_launch("ours", h_agy, host="claude"), "replace")
+        self.assertEqual(server.plan_launch("ours", h_legacy, host="agy"), "replace")
+
+    def test_find_transcript_and_traversal_guard(self):
+        self.assertEqual(server.find_transcript(self.brain, "conv-main-1", host="agy"), self.main_p)
+        for bad in ("*", "../x", "a/b", "", "conv-*", "..", "missing"):
+            self.assertIsNone(server.find_transcript(self.brain, bad, host="agy"), bad)
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(os.path.join(outside, ".system_generated", "logs"))
+        outside_t = os.path.join(outside, ".system_generated", "logs", "transcript.jsonl")
+        put(outside_t, "{}\n")
+        os.utime(outside_t, (9999999999, 9999999999))
+        os.symlink(outside, os.path.join(self.brain, "evil-link"))
+        self.assertIsNone(server.find_transcript(self.brain, "evil-link", host="agy"))
+        cand_ids = [sid for _, sid, _ in server.agy_transcripts(self.brain)]
+        self.assertNotIn("evil-link", cand_ids)
+        self.assertIn("conv-main-1", cand_ids)
+
+    def test_agy_dashboard_health_guess_bind_and_transcript_flag(self):
+        other_p = os.path.join(self.brain, "conv-main-2", ".system_generated", "logs", "transcript.jsonl")
+        os.makedirs(os.path.dirname(other_p))
+        put(other_p, "\n".join([
+            json.dumps({"step_index": 0, "type": "USER_INPUT", "status": "DONE",
+                        "created_at": "2026-12-10T07:00:00Z", "content": "hi"}),
+            json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T07:00:01Z", "model": "gemini-4-neon-medium",
+                        "input_tokens": 12, "output_tokens": 3}),
+        ]) + "\n")
+        sub_p = os.path.join(self.brain, "conv-sub-1", ".system_generated", "logs", "transcript.jsonl")
+        os.utime(sub_p, (500, 500))
+        os.utime(self.main_p, (1000, 1000))
+        os.utime(other_p, (2000, 2000))
+
+        app = server.Dashboard(state_dir=self.state, projects_dir=self.brain, static_dir=self.static,
+                               cwd="/work/proj", clock=self.clock, host="agy", on_fatal=lambda r: None)
+        httpd = server.make_server(app, 0)
+        port = app.port
+        t = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        t.start()
+        self.addCleanup(lambda: (app.close(), httpd.shutdown(), t.join(5), httpd.server_close()))
+
+        app.tick()
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request("GET", "/health", headers={"Host": "127.0.0.1:%d" % port})
+            health = json.loads(conn.getresponse().read())
+            self.assertEqual(health["host"], "agy")
+            conn.request("GET", "/state", headers={"Host": "127.0.0.1:%d" % port})
+            snap = json.loads(conn.getresponse().read())
+            self.assertTrue(snap["server"]["guessed"])
+            self.assertEqual(snap["server"]["session_id"], "conv-main-2")
+            self.assertEqual([c["session_id"] for c in snap["server"]["candidates"][:2]],
+                             ["conv-main-2", "conv-main-1"])
+
+            body = json.dumps({"session_id": "conv-main-1"})
+            conn.request("POST", "/bind", body=body,
+                         headers={"Host": "127.0.0.1:%d" % port, "X-Dash-Token": app.token,
+                                  "Content-Length": str(len(body))})
+            bind_res = json.loads(conn.getresponse().read())
+            self.assertEqual(bind_res["bound"], "conv-main-1")
+            app.tick()
+            conn.request("GET", "/state", headers={"Host": "127.0.0.1:%d" % port})
+            snap2 = json.loads(conn.getresponse().read())
+            self.assertEqual(snap2["server"]["session_id"], "conv-main-1")
+            self.assertFalse(snap2["server"]["guessed"])
+            self.assertEqual({a["id"] for a in snap2["agents"]}, {"main", "main:s4:t0"})
+            self.assertIn("src/a.py", {f["path"] for f in snap2["files"]})
+        finally:
+            conn.close()
+
+        app2 = server.Dashboard(state_dir=os.path.join(self.tmp, "s2"), projects_dir=self.brain,
+                                transcript=self.main_p, static_dir=self.static, host="agy")
+        self.addCleanup(app2.close)
+        app2.tick()
+        self.assertEqual(app2.live_state()["server"]["session_id"], "conv-main-1")
+
+    def test_agy_skips_subagent_transcripts_in_guess_and_candidates(self):
+        sub_new = os.path.join(self.brain, "conv-sub-newest", ".system_generated", "logs", "transcript.jsonl")
+        os.makedirs(os.path.dirname(sub_new))
+        put(sub_new, json.dumps({
+            "step_index": 0, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE",
+            "created_at": "2026-12-10T08:00:00Z",
+            "content": "Check \"type\": \"USER_INPUT\" handling in server.py",
+        }) + "\n")
+        big_main = os.path.join(self.brain, "conv-main-big", ".system_generated", "logs", "transcript.jsonl")
+        os.makedirs(os.path.dirname(big_main))
+        put(big_main, json.dumps({
+            "step_index": 0, "source": "USER", "type": "USER_INPUT", "status": "DONE",
+            "created_at": "2026-12-10T07:30:00Z", "content": "x" * 12000,
+        }) + "\n")
+        sub_p = os.path.join(self.brain, "conv-sub-1", ".system_generated", "logs", "transcript.jsonl")
+        os.utime(self.main_p, (1000, 1000))
+        os.utime(big_main, (2000, 2000))
+        os.utime(sub_p, (3000, 3000))
+        os.utime(sub_new, (4000, 4000))
+
+        ids = [sid for _, sid, _ in server.agy_transcripts(self.brain)]
+        self.assertEqual(ids, ["conv-main-big", "conv-main-1"])
+
+        app = server.Dashboard(state_dir=os.path.join(self.tmp, "s-filter"), projects_dir=self.brain,
+                               static_dir=self.static, clock=self.clock, host="agy")
+        self.addCleanup(app.close)
+        app.tick()
+        snap = app.live_state()
+        self.assertEqual(snap["server"]["session_id"], "conv-main-big")
+        self.assertEqual([c["session_id"] for c in snap["server"]["candidates"]],
+                         ["conv-main-big", "conv-main-1"])
 
 
 if __name__ == "__main__":

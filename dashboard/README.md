@@ -3,17 +3,19 @@
 An opt-in, local, read-only live view of an `/agent-team` run. It shows the agents and how they
 link, their state (queued, running, done, error, stalled), the files they touch, errors, tokens and
 an estimated cost, and keeps finished runs so you can replay or delete them. It is stdlib-only
-Python 3.12 (no packages, no CDN, no network beyond `127.0.0.1`), it never writes to Claude Code's
+Python 3.12 (no packages, no CDN, no network beyond `127.0.0.1`), it never writes to host
 transcripts, and it adds no model tokens and no API calls.
 
-**Claude Code only, and Linux-first.** It relies on `setsid`, `/proc` and XDG paths. macOS and
-Windows are not supported in v1. Other hosts (`agy`) print `dashboard unavailable: Claude Code only`.
+**Claude Code and `agy`, Linux-first.** It relies on `setsid`, `/proc` and XDG paths. macOS and
+Windows are not supported in v1. Other hosts print `dashboard unavailable: Claude Code and agy only`.
 
 ## Start
 
-Type `/agent-team <goal> --dashboard` in Claude Code. The standalone word `--dashboard` can be
+Type `/agent-team <goal> --dashboard` in Claude Code or `agy`. The standalone word `--dashboard` can be
 anywhere in the text; without it nothing changes. Before the first role starts, the skill runs ONE
-shell command that finds `dashboard/` next to the installed skill, starts the server detached, waits
+shell command (on `agy`, `run_command` with `BypassSandbox: true`, because `server.py` binds
+`127.0.0.1:8765`, writes to `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard`, and detaches)
+that finds `dashboard/` next to the installed skill, starts the server detached, waits
 at most about 2 seconds for `/health`, and prints exactly one line: the URL, or
 `dashboard unavailable: <reason>`. Open the URL yourself; nothing opens a browser.
 
@@ -23,17 +25,18 @@ http://127.0.0.1:8765/
 
 * **Cost to a run:** one extra shell command and one extra output line. The skill never waits on,
   reads from or depends on the dashboard, and a failed start never fails the run.
-* **Where `dashboard/` is found:** `install.sh` links only `~/.claude/skills/agent-team` to
-  `<repo>/skills/agent-team` and does not copy or link `dashboard/`. The launch command resolves
-  `realpath ~/.claude/skills/agent-team` and goes `../../dashboard`, which is `<repo>/dashboard`.
-  If the skill is not installed that way (for example a project skill or a copied folder) the line
-  is `dashboard unavailable: not found`.
-* **Session:** the skill passes `--session "$CLAUDE_CODE_SESSION_ID"`. If that is empty the server
-  guesses the newest transcript for its working directory, and the page header says
-  "session guessed". A second `/agent-team --dashboard` run reuses a running server of the same
-  version and re-binds it to the new session; a server of another version is replaced.
-* **By hand:** `python3 dashboard/server.py --session <id>` runs it in the foreground;
-  `python3 dashboard/server.py --launch ...` detaches it and prints the one line.
+* **Where `dashboard/` is found:** `install.sh` links only `~/.claude/skills/agent-team` (or
+  `~/.gemini/config/skills/agent-team` for `agy`) to `<repo>/skills/agent-team` and does not copy or
+  link `dashboard/`. The launch command resolves `realpath` of the installed skill and goes
+  `../../dashboard`, which is `<repo>/dashboard`. If the skill is not installed that way (for example
+  a project skill or a copied folder) the line is `dashboard unavailable: not found`.
+* **Session:** Claude Code passes `--session "$CLAUDE_CODE_SESSION_ID"`; `agy` passes
+  `--host agy --session "$ANTIGRAVITY_CONVERSATION_ID"`. If that is empty the server guesses the
+  newest transcript for its working directory, and the page header says "session guessed". A second
+  `/agent-team --dashboard` run reuses a running server of the same version and re-binds it to the
+  new session; a server of another version is replaced.
+* **By hand:** `python3 dashboard/server.py --session <id>` (add `--host agy` for `agy`) runs it in
+  the foreground; `python3 dashboard/server.py --launch ...` detaches it and prints the one line.
 
 ## Stop
 
@@ -53,14 +56,14 @@ the run is unaffected, so launch it again.
 |---|---|---|
 | Port (127.0.0.1 only) | `8765` | `--port N` or `AGENT_TEAM_DASHBOARD_PORT` |
 | State directory | `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard/` | `--state-dir D` or `AGENT_TEAM_DASHBOARD_STATE` |
-| Transcript root (read only) | `~/.claude/projects` | `--projects-dir D` or `AGENT_TEAM_DASHBOARD_PROJECTS` |
+| Transcript root (read only) | `~/.claude/projects` (Claude Code); `$ANTIGRAVITY_APP_DATA_DIR/brain` (default `~/.gemini/antigravity-cli/brain`, `agy`) | `--projects-dir D` or `AGENT_TEAM_DASHBOARD_PROJECTS` |
 | Saved runs kept | 50 | `--max-runs N` |
 | Saved size kept | 200 MB | `--max-mb N` |
 | Saving | on | `--no-save` |
 
-Other flags: `--session ID`, `--transcript PATH`, `--cwd D`, `--launch`, `--stop`. If the port is
+Other flags: `--host claude|agy`, `--session ID`, `--transcript PATH`, `--cwd D`, `--launch`, `--stop`. If the port is
 held by another program the launch line says so. The skill's launch command passes no `--port`, so
-to change the port set `AGENT_TEAM_DASHBOARD_PORT` in the environment Claude Code runs in, or start
+to change the port set `AGENT_TEAM_DASHBOARD_PORT` in the environment the host runs in, or start
 the server yourself first with `--launch --port N`.
 
 ## State directory and retention
@@ -76,16 +79,18 @@ Directories are mode 0700 and files 0600. At most 50 runs or 200 MB are kept (bo
 the oldest runs are pruned when the server starts and after each run ends. A run attached midway is
 saved with `partial: true`. The page lists past runs with Replay and Delete (with a confirm step);
 only runs inside this state directory can be deleted, never the live run and never anything under
-`~/.claude`.
+`~/.claude` or the `agy` brain directory.
 
 ## Privacy
 
-The dashboard reads your Claude Code transcripts (which contain prompts, tool results and full
-commands) but persists and serves only a redacted subset:
+The dashboard reads your host transcripts (Claude Code under `~/.claude/projects/` or `agy` under
+`<ANTIGRAVITY_APP_DATA_DIR>/brain/<id>/.system_generated/logs/transcript.jsonl`), which contain
+prompts, tool results and full commands, but persists and serves only a redacted subset:
 
 * Saved and shown: agent names, types, short descriptions (cut to 300 characters) and models; tool
-  names; file paths as relative paths or basenames; for Bash only the first word of the command and
-  its length; token counts; timestamps; the session id and working directory in `summary.json`.
+  names; file paths as relative paths or basenames; for `Bash` or `run_command` only the first word
+  of the command and its length; token counts; timestamps; the session id and working directory in
+  `summary.json`.
 * Never saved or shown: prompts, assistant text, tool results, full commands.
 * `--no-save` keeps runs off disk (the live view still works). To use it with the skill, start the
   server yourself first, for example `python3 dashboard/server.py --launch --no-save --session <id>`;
@@ -100,8 +105,9 @@ commands) but persists and serves only a redacted subset:
 ## Cost estimate
 
 Every dollar figure is an **estimate**. Prices come from `pricing.json` (source URL and fetch date
-inside) and cover input, output, cache read and the 5 minute and 1 hour cache writes. A model that
-is not in the file shows tokens and a `null` cost, never a guess. Batch discounts, fast mode and the
+inside) and cover input, output, cache read and the 5 minute and 1 hour cache writes. `pricing.json`
+lists Claude models only, so Gemini/`agy` models (and any other model not in the file) show tokens
+and a `null` cost, never a guess. Batch discounts, fast mode and the
 US-only inference multiplier are not modelled, and Claude Code's own figure can differ by a
 percent or two (see Pricing below). Token totals are deduplicated by `message.id`.
 

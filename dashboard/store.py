@@ -36,7 +36,7 @@ MAX_STR = 300
 # already redacts, the store never trusts that).
 EVENT_KEYS = {
     "agent_spawned": ("parent", "depth", "tool_use_id", "name", "agent_type", "description", "model"),
-    "agent_started": ("agent_id", "parent", "depth", "name", "agent_type", "description", "model"),
+    "agent_started": ("agent_id", "parent", "depth", "name", "agent_type", "description", "model", "resume"),
     "tool_started": ("tool_use_id", "tool", "label", "cmd_len"),
     "tool_finished": ("tool_use_id", "is_error"),
     "file_touched": ("path", "op"),
@@ -46,6 +46,7 @@ EVENT_KEYS = {
 }
 COMMON_KEYS = ("type", "ts", "agent")
 _BASH_LABEL = re.compile(r"^Bash(: \S{1,30})?$")
+_RUN_CMD_LABEL = re.compile(r"^run_command(: \S{1,30})?$")
 
 
 class StoreError(Exception):
@@ -110,9 +111,11 @@ def redact_event(ev):
         # lists, dicts and anything else are dropped
     if out.get("type") == "tool_started":
         label = out.get("label")
-        if out.get("tool") == "Bash" or (isinstance(label, str) and label.startswith("Bash")):
-            if not (isinstance(label, str) and _BASH_LABEL.match(label)):
-                out["label"] = "Bash"
+        for shell_tool, rx in (("Bash", _BASH_LABEL), ("run_command", _RUN_CMD_LABEL)):
+            if out.get("tool") == shell_tool or (isinstance(label, str) and label.startswith(shell_tool)):
+                if not (isinstance(label, str) and rx.match(label)):
+                    out["label"] = shell_tool
+                break
     return out
 
 

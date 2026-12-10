@@ -28,7 +28,7 @@ Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <m
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
   model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
-  --dashboard  optional, a standalone word anywhere in the text; Claude Code only; starts a local live dashboard and prints its URL
+  --dashboard  optional, a standalone word anywhere in the text; Claude Code and agy; starts a local live dashboard and prints its URL
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -88,7 +88,13 @@ If the dashboard flag is set and the host is Claude Code, before the first role 
 d="$(realpath "$HOME/.claude/skills/agent-team" 2>/dev/null)/../../dashboard"; if [ -f "$d/server.py" ]; then python3 "$d/server.py" --launch --session "$CLAUDE_CODE_SESSION_ID" 2>/dev/null || echo "dashboard unavailable: could not start"; else echo "dashboard unavailable: not found"; fi
 ```
 
-If the dashboard flag is set on any other host, print `dashboard unavailable: Claude Code only` and go on.
+If the dashboard flag is set and the host is agy, before the first role starts run a shell command — exactly one, this one as written (see references/host-mapping.md) — and print the one line it outputs:
+
+```
+d="$(realpath "$HOME/.gemini/config/skills/agent-team" 2>/dev/null)/../../dashboard"; if [ -f "$d/server.py" ]; then python3 "$d/server.py" --launch --host agy --session "$ANTIGRAVITY_CONVERSATION_ID" 2>/dev/null || echo "dashboard unavailable: could not start"; else echo "dashboard unavailable: not found"; fi
+```
+
+If the dashboard flag is set on any other host, print `dashboard unavailable: Claude Code and agy only` and go on.
 Never wait on, read or depend on the dashboard, and never let it fail or stop the run.
 Without the flag, do nothing for the dashboard.
 
