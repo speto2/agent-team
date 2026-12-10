@@ -46,7 +46,7 @@ Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <m
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
   model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
-  --dashboard  optional, a standalone word anywhere in the text; Claude Code only; starts a local live dashboard and prints its URL
+  --dashboard  optional, a standalone word anywhere in the text; Claude Code and agy; starts a local live dashboard and prints its URL
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 
@@ -66,7 +66,7 @@ The fifth command runs as the first one does and also starts the dashboard.
 
 ## Dashboard
 
-Add the standalone word `--dashboard` (anywhere in the text) to start an opt-in, local, read-only live view of the run: agents, their states, files touched, errors, tokens and an estimated cost, at `http://127.0.0.1:8765/`. It is Claude Code only and Linux-first. Without the flag nothing changes. With it, the run gets one extra shell command and one extra output line (the URL, or `dashboard unavailable: <reason>`); the skill never waits on the dashboard and a failed start never fails the run. On any other host the skill prints `dashboard unavailable: Claude Code only` and goes on. If your goal itself contains the word `--dashboard`, reword it: it is read as the flag. Start, stop, state, privacy and tests are in [`dashboard/README.md`](dashboard/README.md).
+Add the standalone word `--dashboard` (anywhere in the text) to start an opt-in, local, read-only live view of the run: agents, their states, files touched, errors, tokens and an estimated cost, at `http://127.0.0.1:8765/`. It works on Claude Code and `agy` and is Linux-first (on `agy`, `run_command` runs with `BypassSandbox: true`). Without the flag nothing changes. With it, the run gets one extra shell command and one extra output line (the URL, or `dashboard unavailable: <reason>`); the skill never waits on the dashboard and a failed start never fails the run. On any other host the skill prints `dashboard unavailable: Claude Code and agy only` and goes on. If your goal itself contains the word `--dashboard`, reword it: it is read as the flag. Start, stop, state, privacy and tests are in [`dashboard/README.md`](dashboard/README.md).
 
 ## Configuration
 
@@ -103,7 +103,7 @@ skills/agent-team/
 ├── SKILL.md                    # the skill (host-agnostic)
 └── references/
     └── host-mapping.md         # capability to tool name, per host
-dashboard/                      # opt-in live dashboard (--dashboard), Claude Code only; not linked by install.sh
+dashboard/                      # opt-in live dashboard (--dashboard), Claude Code and agy; not linked by install.sh
 ├── README.md                   # start/stop, state dir, privacy, findings, collector contract
 ├── server.py                   # local HTTP server (127.0.0.1:8765), launch/stop, idle exit
 ├── collector.py                # reads transcripts, dedupes by message id, folds events into state

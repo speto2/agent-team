@@ -46,7 +46,7 @@ If neither subagent tool exists, use the fallback in SKILL.md.
 
 ## Dashboard
 
-The `--dashboard` flag works on Claude Code only. It needs `Bash` (the "run a shell command" row), the `CLAUDE_CODE_SESSION_ID` environment variable and the Claude Code transcript files under `~/.claude/projects/`.
+The `--dashboard` flag works on Claude Code and `agy`. On any other host, `SKILL.md` prints `dashboard unavailable: Claude Code and agy only` and the run goes on. See `dashboard/README.md`.
 
-- Claude Code: SKILL.md runs one `Bash` command that starts `dashboard/server.py`; see `dashboard/README.md`.
-- agy: not supported; SKILL.md prints `dashboard unavailable: Claude Code only` and the run goes on.
+- Claude Code: uses `Bash` (the "run a shell command" row), `$CLAUDE_CODE_SESSION_ID`, and transcript files under `~/.claude/projects/`. `SKILL.md` runs one `Bash` command that starts `dashboard/server.py`.
+- agy: uses `run_command` (with `BypassSandbox: true` since `server.py` binds `127.0.0.1:8765`, writes to `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard`, and detaches), `$ANTIGRAVITY_CONVERSATION_ID`, and `<ANTIGRAVITY_APP_DATA_DIR>/brain/<id>/.system_generated/logs/transcript.jsonl` (default `~/.gemini/antigravity-cli/brain`). `SKILL.md` runs one `run_command` call that starts `dashboard/server.py --host agy`.

@@ -21,8 +21,9 @@ Dashboard flag: a standalone "--dashboard" word (whitespace or a text end on bot
 in the text is removed, with one adjacent space, before the model and roles splits, and sets
 "dashboard": true (default false). "--dashboards", "x--dashboard" and "--dashboard," are not the
 flag and stay in the text. The flag is parsed the same on every host. "dashboard_line" is the line
-SKILL.md prints for the flag on a host that is not Claude Code (read from SKILL.md); it is null on
-Claude Code (the launch command prints its own line), without the flag, and when the run stops.
+SKILL.md prints for the flag on a host that is neither Claude Code nor agy (read from SKILL.md); it
+is null on Claude Code and agy (their launch commands print their own line), without the flag, and
+when the run stops.
 Model and effort values are printed in the case written in host-mapping.md and
 are read from that file at run time (the "- Claude Code model:" and
 "- Claude Code effort:" bullets); the script exits with an error if they are
@@ -78,7 +79,7 @@ PER_ROLE_LINE = LINES["per_role"]
 
 
 def load_dashboard_note():
-    """The line printed for --dashboard on a host that is not Claude Code, read from SKILL.md."""
+    """The line printed for --dashboard on a host that is neither Claude Code nor agy, read from SKILL.md."""
     m = re.search(r"any other host, print `(dashboard unavailable: [^`]+)`", SKILL.read_text(encoding="utf-8"))
     if not m:
         sys.exit(f"parse-spec: no 'any other host, print `dashboard unavailable: ...`' in {SKILL}")
@@ -227,9 +228,9 @@ def parse(text, host="claude"):
     flag = DASHBOARD_RE.search(text) is not None
     res = parse_text(DASHBOARD_RE.sub("", text), host)
     res["dashboard"] = flag
-    # Claude Code launches the dashboard (its own output line); any other host prints a note and goes on.
+    # Claude Code and agy launch the dashboard (their own output line); any other host prints a note and goes on.
     # Nothing is printed when the run stops on a usage or value error.
-    res["dashboard_line"] = DASHBOARD_NOTE if flag and host != "claude" and res["stop"] is None else None
+    res["dashboard_line"] = DASHBOARD_NOTE if flag and host not in ("claude", "agy") and res["stop"] is None else None
     return res
 
 

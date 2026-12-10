@@ -56,6 +56,8 @@ DEFAULT_PORT = 8765
 HOST = "127.0.0.1"
 PORT_ENV = "AGENT_TEAM_DASHBOARD_PORT"
 PROJECTS_ENV = "AGENT_TEAM_DASHBOARD_PROJECTS"
+AGY_DIR_ENV = "ANTIGRAVITY_APP_DATA_DIR"
+HOSTS = ("claude", "agy")
 SESSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 RUN_RE = re.compile(r"^/runs/([^/]*)$")
 
@@ -77,8 +79,14 @@ log.addHandler(logging.NullHandler())
 
 # ------------------------------------------------------------------------------ paths and files
 
-def default_projects_dir():
-    return os.environ.get(PROJECTS_ENV) or os.path.join(os.path.expanduser("~"), ".claude", "projects")
+def default_projects_dir(host="claude"):
+    env = os.environ.get(PROJECTS_ENV)
+    if env:
+        return env
+    if host == "agy":
+        base = os.environ.get(AGY_DIR_ENV) or os.path.join(os.path.expanduser("~"), ".gemini", "antigravity-cli")
+        return os.path.join(base, "brain")
+    return os.path.join(os.path.expanduser("~"), ".claude", "projects")
 
 
 def encode_cwd(path):
@@ -90,10 +98,35 @@ def valid_session_id(sid):
     return isinstance(sid, str) and SESSION_RE.match(sid) is not None
 
 
-def find_transcript(projects_dir, session_id):
-    """Newest ``<projects>/*/<session_id>.jsonl`` (glob-safe: the id is validated and escaped)."""
+def _session_id_from_transcript(path, host="claude"):
+    if host == "agy":
+        sid = collector._agy_session_id(path)
+        if sid and valid_session_id(sid):
+            return sid
+    name = os.path.basename(path)
+    return name[:-6] if name.endswith(".jsonl") else name
+
+
+def _agy_transcript_path(projects_dir, session_id, root_real=None):
     if not valid_session_id(session_id):
         return None
+    root = root_real if root_real is not None else os.path.realpath(projects_dir)
+    sess_real = os.path.realpath(os.path.join(projects_dir, session_id))
+    if os.path.dirname(sess_real) != root:
+        return None
+    p = os.path.join(projects_dir, session_id, ".system_generated", "logs", "transcript.jsonl")
+    p_real = os.path.realpath(p)
+    if not p_real.startswith(sess_real + os.sep) or not os.path.isfile(p):
+        return None
+    return p
+
+
+def find_transcript(projects_dir, session_id, host="claude"):
+    """Newest transcript for ``session_id`` (glob-safe: the id is validated and escaped)."""
+    if not valid_session_id(session_id):
+        return None
+    if host == "agy":
+        return _agy_transcript_path(projects_dir, session_id)
     pattern = os.path.join(glob.escape(projects_dir), "*", glob.escape(session_id) + ".jsonl")
     best, best_m = None, -1.0
     for p in glob.glob(pattern):
@@ -104,6 +137,48 @@ def find_transcript(projects_dir, session_id):
         if os.path.isfile(p) and st.st_mtime > best_m:
             best, best_m = p, st.st_mtime
     return best
+
+
+def _agy_is_main_transcript(path, head_bytes=8192):
+    """Main agy sessions start with USER_INPUT; subagent transcripts start with SYSTEM_MESSAGE."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(head_bytes)
+    except OSError:
+        return False
+    for line in head.splitlines():
+        if not line:
+            continue
+        try:
+            o = json.loads(line)
+        except ValueError:
+            if re.search(rb'"type"\s*:\s*"USER_INPUT"', line.split(b'"content"', 1)[0]):
+                return True
+            continue
+        if isinstance(o, dict) and o.get("type") == "USER_INPUT":
+            return True
+    return False
+
+
+def agy_transcripts(projects_dir, limit=MAX_CANDIDATES):
+    """[(mtime, session_id, path)] of main ``<projects>/*/.system_generated/logs/transcript.jsonl``, newest first."""
+    out = []
+    try:
+        names = os.listdir(projects_dir)
+    except OSError:
+        return out
+    root = os.path.realpath(projects_dir)
+    for n in names:
+        p = _agy_transcript_path(projects_dir, n, root)
+        if not p or not _agy_is_main_transcript(p):
+            continue
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.append((st.st_mtime, n, p))
+    out.sort(reverse=True)
+    return out[:limit]
 
 
 def top_level_transcripts(directory, limit=MAX_CANDIDATES):
@@ -182,15 +257,17 @@ class Dashboard:
                  clock=time.monotonic, stall_seconds=collector.STALL_SECONDS,
                  idle_seconds=collector.RUN_IDLE_SECONDS, idle_exit_seconds=IDLE_EXIT_SECONDS,
                  max_pass_seconds=MAX_PASS_SECONDS, max_rss_mb=MAX_RSS_MB, on_fatal=None,
-                 rss_func=rss_mb, max_runs=store_mod.MAX_RUNS, max_bytes=store_mod.MAX_BYTES):
+                 rss_func=rss_mb, max_runs=store_mod.MAX_RUNS, max_bytes=store_mod.MAX_BYTES,
+                 host="claude"):
+        self.host = host
         self.store = store or store_mod.Store(state_dir, max_runs=max_runs, max_bytes=max_bytes, saving=saving)
-        self.projects_dir = os.path.abspath(projects_dir or default_projects_dir())
+        self.projects_dir = os.path.abspath(projects_dir or default_projects_dir(host))
         self.cwd = os.path.abspath(cwd or os.getcwd())
         self.static_dir = static_dir or os.path.join(HERE, "static")
         self.pricing = pricing if pricing is not None else collector.load_pricing()
         self.token = token or secrets.token_urlsafe(24)
         self.clock = clock
-        self.ckw = {"stall_seconds": stall_seconds, "idle_seconds": idle_seconds, "clock": clock}
+        self.ckw = {"stall_seconds": stall_seconds, "idle_seconds": idle_seconds, "clock": clock, "host": host}
         self.idle_exit_seconds, self.max_pass, self.max_rss = idle_exit_seconds, max_pass_seconds, max_rss_mb
         self.rss_func = rss_func
         self.watch_interval = 1.0
@@ -233,7 +310,8 @@ class Dashboard:
     def _bind_transcript(self, path, session_id, guessed):
         with self.lock:
             self._close_writer()
-            self.collector = collector.Collector(path, session_id=session_id, pricing=self.pricing, **self.ckw)
+            self.collector = collector.Collector(path, session_id=session_id, pricing=self.pricing,
+                                                 cwd=self.cwd, **self.ckw)
             self.bound = {"session_id": session_id, "transcript": path, "guessed": guessed}
             self.first_poll = True
             self.last_summary = 0.0
@@ -243,7 +321,7 @@ class Dashboard:
 
     def bind_session(self, session_id):
         """Switch the live binding to ``session_id`` (any resolvable id). Returns (path, changed)."""
-        path = find_transcript(self.projects_dir, session_id)
+        path = find_transcript(self.projects_dir, session_id, host=self.host)
         if path is None:
             return None, False
         with self.lock:
@@ -266,12 +344,12 @@ class Dashboard:
             err = None
             if self.requested_path is not None:
                 if os.path.isfile(self.requested_path):
-                    name = os.path.basename(self.requested_path)
-                    self._bind_transcript(self.requested_path, name[:-6] if name.endswith(".jsonl") else name, False)
+                    self._bind_transcript(self.requested_path,
+                                          _session_id_from_transcript(self.requested_path, self.host), False)
                     return
                 err = "transcript not found: %s" % os.path.basename(self.requested_path)
             elif self.requested is not None:
-                path = find_transcript(self.projects_dir, self.requested)
+                path = find_transcript(self.projects_dir, self.requested, host=self.host)
                 if path:
                     self._bind_transcript(path, self.requested, False)
                     return
@@ -279,26 +357,36 @@ class Dashboard:
             if b is not None:                             # keep the guess, retry the request next pass
                 self.error = err
                 return
-            for d in project_dirs_for_cwd(self.projects_dir, self.cwd):
-                found = top_level_transcripts(d, 1)
+            if self.host == "agy":
+                found = agy_transcripts(self.projects_dir, 1)
                 if found:
                     self._bind_transcript(found[0][2], found[0][1], True)
                     self.error = (err + "; bound to the newest transcript (guessed)") if err else None
                     return
+            else:
+                for d in project_dirs_for_cwd(self.projects_dir, self.cwd):
+                    found = top_level_transcripts(d, 1)
+                    if found:
+                        self._bind_transcript(found[0][2], found[0][1], True)
+                        self.error = (err + "; bound to the newest transcript (guessed)") if err else None
+                        return
             self.error = (err + "; no transcript found") if err else "no transcript found"
 
     def candidates(self):
         now = self.clock()
         if now - self._cand[0] < CANDIDATE_TTL and self._cand[1]:
             return self._cand[1]
-        dirs = set(project_dirs_for_cwd(self.projects_dir, self.cwd))
-        b = self.bound
-        if b:
-            dirs.add(os.path.dirname(b["transcript"]))
-        rows = []
-        for d in sorted(dirs):
-            rows.extend(top_level_transcripts(d))
-        rows.sort(reverse=True)
+        if self.host == "agy":
+            rows = agy_transcripts(self.projects_dir)
+        else:
+            dirs = set(project_dirs_for_cwd(self.projects_dir, self.cwd))
+            b = self.bound
+            if b:
+                dirs.add(os.path.dirname(b["transcript"]))
+            rows = []
+            for d in sorted(dirs):
+                rows.extend(top_level_transcripts(d))
+            rows.sort(reverse=True)
         out = [{"session_id": s, "transcript": p, "mtime": m} for m, s, p in rows[:MAX_CANDIDATES]]
         self._cand = (now, out)
         return out
@@ -569,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 return self._page(app)
             if path == "/health":
-                return self._json(200, {"app": APP, "version": VERSION, "pid": os.getpid()})
+                return self._json(200, {"app": APP, "version": VERSION, "pid": os.getpid(), "host": app.host})
             if path == "/state":
                 return self._json(200, app.live_state())
             if path == "/runs":
@@ -758,12 +846,13 @@ def probe(port, timeout=1.0):
     return "other", None
 
 
-def plan_launch(kind, health, version=VERSION):
-    """'start' (port free), 'reuse' (same version running), 'replace' (other version), 'blocked'."""
+def plan_launch(kind, health, version=VERSION, host="claude"):
+    """'start' (port free), 'reuse' (same version/host running), 'replace' (other), 'blocked'."""
     if kind == "free":
         return "start"
     if kind == "ours":
-        return "reuse" if (health or {}).get("version") == version else "replace"
+        h = health or {}
+        return "reuse" if h.get("version") == version and h.get("host", "claude") == host else "replace"
     return "blocked"
 
 
@@ -816,6 +905,8 @@ def child_command(opts, port, state_dir):
         cmd += ["--max-runs", str(opts.max_runs)]
     if opts.max_mb is not None:
         cmd += ["--max-mb", str(opts.max_mb)]
+    if getattr(opts, "host", "claude") == "agy":
+        cmd += ["--host", "agy"]
     return cmd
 
 
@@ -829,10 +920,11 @@ def launch(opts, port, state_dir, wait=LAUNCH_WAIT):
 
 def _launch(opts, port, state_dir, wait):
     kind, health = probe(port)
-    action = plan_launch(kind, health)
+    action = plan_launch(kind, health, host=getattr(opts, "host", "claude"))
     if action == "blocked":
         return "dashboard unavailable: port %d is in use by another program (use --port)" % port
-    sid = opts.session or (os.path.basename(opts.transcript)[:-6] if opts.transcript else None)
+    sid = opts.session or (_session_id_from_transcript(opts.transcript, getattr(opts, "host", "claude"))
+                           if opts.transcript else None)
     if action == "reuse":
         why = rebind_running(state_dir, port, health, sid)
         return url_for(port) + (" (could not switch to this session: %s)" % why if why else "")
@@ -891,6 +983,7 @@ def parse_args(argv=None):
     ap.add_argument("--cwd", help="project dir used to guess the newest transcript (default: current dir)")
     ap.add_argument("--max-runs", type=int, help="keep at most this many saved runs (default %d)" % store_mod.MAX_RUNS)
     ap.add_argument("--max-mb", type=int, help="keep at most this many MB of saved runs (default 200)")
+    ap.add_argument("--host", choices=HOSTS, default="claude", help="transcript host format (default: claude)")
     opts = ap.parse_args(argv)
     opts.session = (opts.session or "").strip() or None
     return opts
@@ -933,7 +1026,8 @@ def serve(opts, port, state_dir):
     app = Dashboard(state_dir=state_dir, projects_dir=opts.projects_dir, session_id=opts.session,
                     transcript=opts.transcript, cwd=opts.cwd, saving=not opts.no_save,
                     max_runs=opts.max_runs if opts.max_runs is not None else store_mod.MAX_RUNS,
-                    max_bytes=(opts.max_mb * 1024 * 1024) if opts.max_mb is not None else store_mod.MAX_BYTES)
+                    max_bytes=(opts.max_mb * 1024 * 1024) if opts.max_mb is not None else store_mod.MAX_BYTES,
+                    host=opts.host)
     httpd = None
     for attempt in range(3):
         try:
@@ -945,7 +1039,7 @@ def serve(opts, port, state_dir):
                 print("dashboard unavailable: cannot bind port %d: %s" % (port, e))
                 return 2
             kind, health = probe(port)
-            action = plan_launch(kind, health)
+            action = plan_launch(kind, health, host=opts.host)
             if action == "reuse":
                 why = rebind_running(state_dir, port, health, opts.session)
                 print(url_for(port) + (" (could not switch to this session: %s)" % why if why else ""))

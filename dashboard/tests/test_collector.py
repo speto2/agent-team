@@ -8,9 +8,11 @@ import os
 import shutil
 import tempfile
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixtures", "basic")
+AGY_FIX = os.path.join(HERE, "fixtures", "agy")
 spec = importlib.util.spec_from_file_location("collector", os.path.join(HERE, os.pardir, "collector.py"))
 col = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(col)
@@ -785,6 +787,290 @@ class RealTranscript(unittest.TestCase):
         self.assertEqual(len(snap["graph"]["edges"]), len(ids) - 1)
         self.assertEqual((t["input"], t["output"], t["cache_read"], t["cache_write_5m"] + t["cache_write_1h"]),
                          (want["i"], want["o"], want["cr"], want["cc"]), main)
+
+
+def copy_agy_fixture(dst):
+    shutil.copytree(AGY_FIX, dst)
+    main_p = os.path.join(dst, "conv-main-1", ".system_generated", "logs", "transcript.jsonl")
+    with open(main_p, encoding="utf-8") as f:
+        text = f.read().replace("/AGY_FIXTURE_ROOT", urllib.parse.quote(dst))
+    with open(main_p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return main_p
+
+
+class AgyCollector(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="dash-agy-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = os.path.join(self.tmp, "Agent Brain")   # space exercises URL unquoting
+        self.main = copy_agy_fixture(self.root)
+        self.clock = Clock()
+
+    def put_lines(self, path, *items):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "ab") as f:
+            for item in items:
+                f.write((item if isinstance(item, str) else json.dumps(item)).encode("utf-8") + b"\n")
+
+    def test_fixture_agents_tokens_tools_and_redaction(self):
+        c = col.Collector(self.main, clock=self.clock, host="agy")
+        events = c.poll()
+        snap = c.snapshot()
+        self.assertEqual(snap["session_id"], "conv-main-1")
+        ids = [a["id"] for a in snap["agents"]]
+        self.assertEqual(ids, ["main", "main:s4:t0"])
+        sub = agent(snap, "main:s4:t0")
+        self.assertEqual((sub["agent_id"], sub["parent"], sub["depth"], sub["name"], sub["agent_type"],
+                          sub["model"], sub["status"]),
+                         ("conv-sub-1", "main", 1, "Reviewer", "research", "gemini-4-neon-medium", "done"))
+        t = snap["totals"]["tokens"]
+        self.assertEqual((t["input"], t["output"], t["cache_read"]), (2400, 155, 400))
+        self.assertEqual((t["cache_write_5m"], t["cache_write_1h"]), (0, 0))
+        self.assertIsNone(snap["totals"]["cost_usd"])
+        self.assertTrue(snap["totals"]["cost_partial"])
+        self.assertEqual(snap["totals"]["unpriced_models"], ["gemini-4-neon-medium"])
+        main = agent(snap, "main")
+        self.assertEqual((main["tools"]["started"], main["tools"]["errors"], main["tools"]["open"]), (4, 1, 0))
+        files = {f["path"]: (f["reads"], f["edits"], f["writes"]) for f in snap["files"]}
+        self.assertEqual(files, {"a.py": (1, 0, 0), "b.py": (0, 1, 0), "out.txt": (0, 0, 1)})
+        self.assertEqual((snap["counters"]["unknown_lines"], snap["counters"]["files"]), (0, 2))
+        blob = json.dumps(snap) + json.dumps(events)
+        for bad in ("PROMPT-NEVER-STORED", "THOUGHT-NEVER-STORED", "BODY-NEVER-STORED", "secret123", "pytest -q"):
+            self.assertNotIn(bad, blob)
+        labels = [e["label"] for e in events if e["type"] == "tool_started"]
+        self.assertEqual(labels, ["read_file: a.py", "run_command: env", "invoke_subagent: Reviewer",
+                                  "write_file: out.txt", "edit_file: b.py", "send_message"])
+        rc = next(e for e in events if e["type"] == "tool_started" and e["tool"] == "run_command")
+        self.assertEqual(rc["cmd_len"], len("TOKEN=secret123 pytest -q"))
+        # Replay equivalence
+        replay = col.to_state(col.state_from_events(events, session_id="conv-main-1"))
+        for k in ("agents", "graph", "files", "totals"):
+            self.assertEqual(replay[k], snap[k], k)
+
+    def test_planner_without_tools_finishes_subagent_and_error_variants(self):
+        main_p = os.path.join(self.tmp, "b", "m1", ".system_generated", "logs", "transcript.jsonl")
+        sub_p = os.path.join(self.tmp, "b", "s1", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(main_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4", "input_tokens": 10,
+                        "output_tokens": 5, "tool_calls": [
+                            {"name": "run_command", "args": {"CommandLine": "\"/usr/bin/python3 -V\""}},
+                            {"name": "run_command", "args": {"CommandLine": "\"false\""}},
+                            {"name": "invoke_subagent", "args": {"Role": "Helper", "TypeName": "research"}},
+                        ]},
+                       {"step_index": 1, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:01Z", "content": "Command exited with code 0.\nPython 3.12"},
+                       {"step_index": 2, "type": "GENERIC", "status": "ERROR",
+                        "created_at": "2026-12-10T06:00:02Z", "content": "failed"},
+                       {"step_index": 3, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:03Z",
+                        "content": "Created the following subagent:\n{\"conversationId\":\"s1\",\"logAbsoluteUri\":\"file://%s\"}" % urllib.parse.quote(sub_p)},
+                       {"step_index": 4, "type": "SYSTEM_MESSAGE", "created_at": "2026-12-10T06:00:04Z",
+                        "content": "unrelated system note"},
+                       {"step_index": 5, "type": "FUTURE_TYPE", "created_at": "2026-12-10T06:00:05Z"})
+        self.put_lines(sub_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:04Z", "model": "gemini-4", "input_tokens": 20,
+                        "output_tokens": 10, "tool_calls": []})
+        c = col.Collector(main_p, clock=self.clock, host="agy")
+        ev = c.poll()
+        snap = c.snapshot()
+        self.assertEqual(agent(snap, "main:s0:t2")["status"], "done")
+        self.assertEqual(snap["counters"]["unknown_lines"], 1)
+        fin = [e for e in ev if e["type"] == "tool_finished"]
+        self.assertEqual([(e["tool_use_id"], e["is_error"]) for e in fin],
+                         [("main:s0:t0", False), ("main:s0:t1", True), ("main:s0:t2", False)])
+        rc = [e["label"] for e in ev if e["type"] == "tool_started" and e["tool"] == "run_command"]
+        self.assertEqual(rc, ["run_command: python3", "run_command: false"])
+
+    def test_log_absolute_uri_validation_and_containment(self):
+        brain = os.path.join(self.tmp, "brain")
+        main_p = os.path.join(brain, "m1", ".system_generated", "logs", "transcript.jsonl")
+        outside = os.path.join(self.tmp, "outside")
+        outside_p = os.path.join(outside, ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(outside_p, {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                                   "model": "gemini-4", "input_tokens": 999, "output_tokens": 1})
+        os.makedirs(brain, exist_ok=True)
+        os.symlink(outside, os.path.join(brain, "s-sym"))
+        good_p = os.path.join(brain, "s-good", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(good_p, {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                                "created_at": "2026-12-10T06:00:10Z", "model": "gemini-4",
+                                "input_tokens": 25, "output_tokens": 5})
+
+        bad_uris = [
+            ("s-http", "https://example.com/transcript.jsonl"),
+            ("s-bare", good_p),
+            ("s-host", "file://evil.example" + good_p),
+            ("s-rel", "file:relative/transcript.jsonl"),
+            ("s-name", "file://" + os.path.join(brain, "s-name", ".system_generated", "logs", "other.jsonl")),
+            ("s-trav", "file://" + os.path.join(brain, "s-trav", "..", "..", "outside",
+                                                ".system_generated", "logs", "transcript.jsonl")),
+            ("s-sym", "file://" + os.path.join(brain, "s-sym", ".system_generated", "logs", "transcript.jsonl")),
+            ("../bad", "file://" + outside_p),
+        ]
+        calls = [{"name": "invoke_subagent", "args": {"Role": cid}} for cid, _ in bad_uris]
+        calls.append({"name": "invoke_subagent", "args": {"Role": "Good"}})
+        lines = [{"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                  "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4",
+                  "input_tokens": 10, "output_tokens": 5, "tool_calls": calls}]
+        for idx, (cid, uri) in enumerate(bad_uris, start=1):
+            lines.append({"step_index": idx, "type": "GENERIC", "status": "DONE",
+                          "created_at": "2026-12-10T06:00:01Z",
+                          "content": json.dumps({"conversationId": cid, "logAbsoluteUri": uri})})
+        lines.append({"step_index": len(bad_uris) + 1, "type": "GENERIC", "status": "DONE",
+                      "created_at": "2026-12-10T06:00:02Z",
+                      "content": json.dumps({"conversationId": "s-good",
+                                             "logAbsoluteUri": "file://localhost" + urllib.parse.quote(good_p)})})
+        self.put_lines(main_p, *lines)
+
+        c = col.Collector(main_p, clock=self.clock, host="agy")
+        ev = c.poll()
+        snap = c.snapshot()
+        started = [e for e in ev if e["type"] == "agent_started"]
+        self.assertEqual([e["agent_id"] for e in started], ["s-good"])
+        self.assertEqual(snap["totals"]["tokens"]["input"], 35)   # 10 (main) + 25 (s-good), never 999
+
+    def test_parallel_run_command_and_invoke_subagent_out_of_order(self):
+        brain = os.path.join(self.tmp, "b-par")
+        main_p = os.path.join(brain, "m1", ".system_generated", "logs", "transcript.jsonl")
+        sub_p = os.path.join(brain, "s1", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(main_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4", "input_tokens": 10,
+                        "output_tokens": 5, "tool_calls": [
+                            {"name": "run_command", "args": {"CommandLine": "\"false\""}},
+                            {"name": "invoke_subagent", "args": {"Role": "Worker", "TypeName": "research"}},
+                        ]},
+                       {"step_index": 1, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:01Z",
+                        "content": "Created the following subagent:\n{\"conversationId\":\"s1\",\"logAbsoluteUri\":\"file://%s\"}" % urllib.parse.quote(sub_p)},
+                       {"step_index": 2, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:02Z",
+                        "content": "Created At: 2026-12-10T06:00:00Z\nCompleted At: 2026-12-10T06:00:02Z\nCommand exited with code 1.\nboom"})
+        self.put_lines(sub_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:03Z", "model": "gemini-4", "input_tokens": 15,
+                        "output_tokens": 5, "tool_calls": []})
+        c = col.Collector(main_p, clock=self.clock, host="agy")
+        ev = c.poll()
+        snap = c.snapshot()
+        sub = agent(snap, "main:s0:t1")
+        self.assertEqual((sub["agent_id"], sub["status"]), ("s1", "done"))
+        self.assertEqual(snap["totals"]["tokens"]["input"], 25)
+        fin = {e["tool_use_id"]: e["is_error"] for e in ev if e["type"] == "tool_finished"}
+        self.assertEqual(fin, {"main:s0:t0": True, "main:s0:t1": False})
+
+    def test_agy_is_error_headers_and_tool_scoping(self):
+        hdr = "Created At: 2026-12-10T06:00:00Z\nCompleted At: 2026-12-10T06:00:01Z\n"
+        self.assertTrue(col._agy_is_error("DONE", hdr + "Error: file not found", "read_file"))
+        self.assertTrue(col._agy_is_error("DONE", hdr + "Failed: permission denied", "edit_file"))
+        self.assertFalse(col._agy_is_error("DONE", hdr + "Command exited with code 2.\n", "read_file"))
+        self.assertTrue(col._agy_is_error("DONE", hdr + "Command exited with code 2.\nStderr: fail", "run_command"))
+        self.assertFalse(col._agy_is_error("DONE", hdr + "Command exited with code 0.\nCommand exited with code 2", "run_command"))
+        self.assertFalse(col._agy_is_error("DONE", hdr + "ok output", "run_command"))
+
+    def test_cwd_preserves_relative_paths(self):
+        c = col.Collector(self.main, clock=self.clock, host="agy", cwd="/work/proj")
+        c.poll()
+        files = {f["path"]: (f["reads"], f["edits"], f["writes"]) for f in c.snapshot()["files"]}
+        self.assertEqual(files, {"src/a.py": (1, 0, 0), "b.py": (0, 1, 0), "out.txt": (0, 0, 1)})
+        main_p = os.path.join(self.tmp, "b-cwd", "m1", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(main_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4", "input_tokens": 5,
+                        "output_tokens": 1, "tool_calls": [
+                            {"name": "read_file", "args": {"Path": "\"/work/proj/README.md\""}},
+                            {"name": "read_file", "args": {"Path": "\"/work/proj/dashboard/README.md\""}},
+                        ]})
+        c2 = col.Collector(main_p, clock=self.clock, host="agy", cwd="/work/proj")
+        c2.poll()
+        self.assertEqual({f["path"] for f in c2.snapshot()["files"]}, {"README.md", "dashboard/README.md"})
+
+    def test_fix_loop_revives_finished_subagent(self):
+        brain = os.path.join(self.tmp, "b-fix")
+        main_p = os.path.join(brain, "m1", ".system_generated", "logs", "transcript.jsonl")
+        sub_p = os.path.join(brain, "s1", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(main_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4", "input_tokens": 10,
+                        "output_tokens": 5, "tool_calls": [
+                            {"name": "invoke_subagent", "args": {"Role": "Coder", "TypeName": "self"}},
+                        ]},
+                       {"step_index": 1, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:01Z",
+                        "content": "Created the following subagent:\n{\"conversationId\":\"s1\",\"logAbsoluteUri\":\"file://%s\"}" % urllib.parse.quote(sub_p)})
+        self.put_lines(sub_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:05Z", "model": "gemini-4", "input_tokens": 20,
+                        "output_tokens": 10, "tool_calls": []})
+        c = col.Collector(main_p, clock=self.clock, host="agy")
+        ev = c.poll()
+        sub = agent(c.snapshot(), "main:s0:t0")
+        self.assertEqual(sub["status"], "done")
+        self.assertEqual(sub["finished_at"], "2026-12-10T06:00:05Z")
+
+        # Round 1: subagent receives fix-loop message and runs a tool
+        self.put_lines(sub_p,
+                       {"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:10Z", "model": "gemini-4", "input_tokens": 30,
+                        "output_tokens": 10, "tool_calls": [
+                            {"name": "edit_file", "args": {"Path": "\"/work/proj/x.py\""}},
+                        ]})
+        ev += c.poll()
+        sub = agent(c.snapshot(), "main:s0:t0")
+        self.assertEqual(sub["status"], "running")
+        self.assertIsNone(sub["finished_at"])
+        self.assertEqual(sub["current_action"], "edit_file: x.py")
+
+        # Round 1 finishes
+        self.put_lines(sub_p,
+                       {"step_index": 2, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:11Z", "content": "Edited"},
+                       {"step_index": 3, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:12Z", "model": "gemini-4", "input_tokens": 10,
+                        "output_tokens": 5, "tool_calls": []})
+        ev += c.poll()
+        snap = c.snapshot()
+        sub = agent(snap, "main:s0:t0")
+        self.assertEqual(sub["status"], "done")
+        self.assertEqual(sub["finished_at"], "2026-12-10T06:00:12Z")
+        replay = col.to_state(col.state_from_events(ev, session_id="m1"))
+        self.assertEqual(replay["agents"], snap["agents"])
+
+    def test_subagent_error_handling_gaps(self):
+        brain = os.path.join(self.tmp, "b-err")
+        main_p = os.path.join(brain, "m1", ".system_generated", "logs", "transcript.jsonl")
+        sub_err_p = os.path.join(brain, "s-err", ".system_generated", "logs", "transcript.jsonl")
+        sub_fail_p = os.path.join(brain, "s-fail", ".system_generated", "logs", "transcript.jsonl")
+        self.put_lines(sub_err_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:05Z", "model": "gemini-4", "input_tokens": 99,
+                        "output_tokens": 1, "tool_calls": []})
+        self.put_lines(sub_fail_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "FAILED",
+                        "created_at": "2026-12-10T06:00:06Z", "model": "gemini-4", "input_tokens": 12,
+                        "output_tokens": 0, "tool_calls": []})
+        self.put_lines(main_p,
+                       {"step_index": 0, "type": "PLANNER_RESPONSE", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:00Z", "model": "gemini-4", "input_tokens": 10,
+                        "output_tokens": 5, "tool_calls": [
+                            {"name": "invoke_subagent", "args": {"Role": "BadSpawn"}},
+                            {"name": "invoke_subagent", "args": {"Role": "FailingTurn"}},
+                        ]},
+                       {"step_index": 1, "type": "GENERIC", "status": "ERROR",
+                        "created_at": "2026-12-10T06:00:01Z",
+                        "content": "Error: spawn failed {\"conversationId\":\"s-err\",\"logAbsoluteUri\":\"file://%s\"}" % urllib.parse.quote(sub_err_p)},
+                       {"step_index": 2, "type": "GENERIC", "status": "DONE",
+                        "created_at": "2026-12-10T06:00:02Z",
+                        "content": "Created the following subagent:\n{\"conversationId\":\"s-fail\",\"logAbsoluteUri\":\"file://%s\"}" % urllib.parse.quote(sub_fail_p)})
+        c = col.Collector(main_p, clock=self.clock, host="agy")
+        ev = c.poll()
+        snap = c.snapshot()
+        self.assertEqual(agent(snap, "main:s0:t0")["status"], "error")
+        self.assertEqual([e for e in ev if e["type"] == "agent_started" and e["agent"] == "main:s0:t0"], [])
+        self.assertEqual(agent(snap, "main:s0:t1")["status"], "error")
+        self.assertEqual(snap["totals"]["tokens"]["input"], 22)   # 10 (main) + 12 (s-fail), never 99 (s-err)
 
 
 if __name__ == "__main__":

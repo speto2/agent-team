@@ -336,6 +336,17 @@ class TestRedaction(StoreTestBase):
         r = store.redact_event({"type": "tool_started", "agent": "main", "tool": "Bash", "label": "whatever --secret"})
         self.assertEqual(r["label"], "Bash")
 
+    def test_run_command_label_redaction(self):
+        ok = store.redact_event({"type": "tool_started", "agent": "main", "tool": "run_command",
+                                 "label": "run_command: pytest", "cmd_len": 12})
+        self.assertEqual(ok["label"], "run_command: pytest")
+        self.assertEqual(ok["cmd_len"], 12)
+        for bad_label, tool in (("run_command: curl -H 'Authorization: token abc' http://x", "run_command"),
+                                ("whatever --secret", "run_command"),
+                                ("run_command: secret args", "Other")):
+            r = store.redact_event({"type": "tool_started", "agent": "main", "tool": tool, "label": bad_label})
+            self.assertEqual(r["label"], "run_command")
+
     def test_unknown_types_and_non_dicts_dropped(self):
         self.assertIsNone(store.redact_event({"type": "tool_result", "content": "SECRET"}))
         self.assertIsNone(store.redact_event("nope"))

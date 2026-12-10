@@ -27,6 +27,7 @@ import posixpath
 import re
 import threading
 import time
+import urllib.parse
 
 SCHEMA = 1
 MAX_LINE_BYTES = 16 * 1024 * 1024
@@ -38,6 +39,8 @@ AGENT_TOOLS = ("Agent", "Task")
 FILE_TOOLS = {"Read": (("file_path",), "read"), "Edit": (("file_path",), "edit"),
               "MultiEdit": (("file_path",), "edit"), "Write": (("file_path",), "write"),
               "NotebookEdit": (("notebook_path", "file_path"), "edit")}
+AGY_FILE_TOOLS = {"read_file": "read", "edit_file": "edit", "write_file": "write"}
+_AGY_CONV_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 TOKEN_KEYS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 IGNORED_TYPES = frozenset((
     "attachment", "system", "api-request", "api-request-blob", "api-request-shape", "api-request-route",
@@ -185,16 +188,18 @@ def fold(state, event, pricing=None):
             node["agent_id"] = event["agent_id"]
         if node["started_at"] is None:
             node["started_at"] = ts
-        if node["status"] == "queued":
+        if node["status"] == "queued" or (event.get("resume") and node["status"] in ("done", "error")):
             node["status"] = "running"
+            node["finished_at"] = None
     elif t == "agent_finished":
         if node["status"] not in ("done", "error"):
             node["status"] = "error" if event.get("status") == "error" else "done"
             node["finished_at"] = ts
             node["open_tools"].clear()
     else:
-        if node["status"] == "queued":
+        if node["status"] == "queued" or (event.get("resume") and node["status"] in ("done", "error")):
             node["status"] = "running"
+            node["finished_at"] = None
         if node["started_at"] is None and key != "main":
             node["started_at"] = ts          # first timestamped activity of the agent
         if t == "tool_started":
@@ -347,6 +352,93 @@ def _short(v, n):
     return v[:n] if isinstance(v, str) and v else None
 
 
+def _shell_label(tool_name, cmd):
+    word = cmd.split(None, 1)[0] if isinstance(cmd, str) and cmd.strip() else ""
+    if "=" in word:
+        word = "env"                                      # VAR=secret cmd ...: do not keep the assignment
+    word = posixpath.basename(word)[:30]
+    return ("%s: %s" % (tool_name, word) if word else tool_name), {"cmd_len": len(cmd) if isinstance(cmd, str) else 0}
+
+
+def _unwrap_arg(v):
+    if isinstance(v, str) and len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
+def _agy_session_id(path):
+    logs_dir = os.path.dirname(os.path.abspath(path))
+    sys_dir = os.path.dirname(logs_dir)
+    if os.path.basename(logs_dir) == "logs" and os.path.basename(sys_dir) == ".system_generated":
+        return os.path.basename(os.path.dirname(sys_dir)) or None
+    return None
+
+
+def _agy_brain_dir(path):
+    if not _agy_session_id(path):
+        return None
+    logs_dir = os.path.dirname(os.path.abspath(path))
+    return os.path.dirname(os.path.dirname(os.path.dirname(logs_dir)))
+
+
+def _agy_is_error(status, content, tool=None):
+    if isinstance(status, str) and status.upper() in ("ERROR", "FAILED", "CANCELLED"):
+        return True
+    if not isinstance(content, str) or not content:
+        return False
+    body = re.sub(r"^(?:(?:Created|Completed)\s+At:[^\n]*\n\s*)+", "", content.lstrip())
+    if re.match(r"^(?:error|failed|exception)\b[:\s]", body, re.I):
+        return True
+    if tool == "run_command":
+        m = re.match(r"Command exited with code (\d+)", body)
+        return bool(m and int(m.group(1)) != 0)
+    return False
+
+
+def _parse_subagent_generic(content, brain_dir=None):
+    if not isinstance(content, str) or not content:
+        return None, None
+    conv_id = uri = None
+    idx = content.find("{")
+    if idx >= 0:
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(content, idx)
+            if isinstance(obj, dict):
+                conv_id, uri = obj.get("conversationId"), obj.get("logAbsoluteUri")
+        except ValueError:
+            pass
+    if not isinstance(conv_id, str):
+        cm = re.search(r'"conversationId"\s*:\s*"([^"]+)"', content)
+        conv_id = cm.group(1) if cm else None
+    if not isinstance(uri, str):
+        um = re.search(r'"logAbsoluteUri"\s*:\s*"([^"]+)"', content)
+        uri = um.group(1) if um else None
+    if not isinstance(conv_id, str) or not _AGY_CONV_RE.match(conv_id):
+        return None, None
+    if not isinstance(uri, str) or not uri:
+        return conv_id, None
+    parsed = urllib.parse.urlsplit(uri)
+    if parsed.scheme.lower() != "file" or parsed.netloc not in ("", "localhost"):
+        return conv_id, None
+    raw_path = urllib.parse.unquote(parsed.path)
+    if "\x00" in raw_path or not os.path.isabs(raw_path):
+        return conv_id, None
+    sub_path = os.path.normpath(raw_path)
+    if not os.path.isabs(sub_path) or os.path.basename(sub_path) != "transcript.jsonl":
+        return conv_id, None
+    if brain_dir is not None:
+        brain_real = os.path.realpath(brain_dir)
+        sub_real = os.path.realpath(sub_path)
+        expected_real = os.path.normpath(
+            os.path.join(brain_real, conv_id, ".system_generated", "logs", "transcript.jsonl"))
+        if not sub_real.startswith(brain_real + os.sep) or sub_real != expected_real:
+            return conv_id, None
+    return conv_id, sub_path
+
+
 class _Tail:
     __slots__ = ("path", "key", "inode", "offset", "buf", "skipping")
 
@@ -359,10 +451,14 @@ class Collector:
     """Follows one session's transcripts. ``poll()`` -> new events; ``snapshot()`` -> state JSON."""
 
     def __init__(self, session_path, session_id=None, pricing=None, stall_seconds=STALL_SECONDS,
-                 idle_seconds=RUN_IDLE_SECONDS, clock=time.monotonic, max_line_bytes=MAX_LINE_BYTES):
+                 idle_seconds=RUN_IDLE_SECONDS, clock=time.monotonic, max_line_bytes=MAX_LINE_BYTES,
+                 host="claude", cwd=None):
         self.path = os.fspath(session_path)
+        self.host = host
         stem = os.path.basename(self.path)
         stem = stem[:-6] if stem.endswith(".jsonl") else stem
+        if session_id is None and host == "agy":
+            session_id = _agy_session_id(self.path)
         self.session_id = session_id or stem
         self.subdir = os.path.join(os.path.dirname(os.path.abspath(self.path)), stem, "subagents")
         self.pricing = pricing if pricing is not None else load_pricing()
@@ -380,9 +476,12 @@ class Collector:
         self._act = {}                    # node key -> monotonic time of last activity
         self._nometa = {}
         self._metas = {}                  # agent id -> (mtime, meta dict)
+        self._conv_ids = {"main": self.session_id}
+        self._conv_to_key = {}
+        self._pending_tools = {}
         self._t0 = self.clock()
         self._events = None
-        self._cwd = None
+        self._cwd = cwd
 
     # ---------------------------------------------------------------- public
 
@@ -391,10 +490,20 @@ class Collector:
         with self._lock:
             self._events = events = []
             self._read_tail(self._main)
-            self._discover()
-            for t in list(self._tails.values()):
-                self._read_tail(t)
-            self._check_meta_finished()
+            if self.host == "agy":
+                seen = set()
+                while True:
+                    pending = [t for p, t in list(self._tails.items()) if p not in seen]
+                    if not pending:
+                        break
+                    for t in pending:
+                        seen.add(t.path)
+                        self._read_tail(t)
+            else:
+                self._discover()
+                for t in list(self._tails.values()):
+                    self._read_tail(t)
+                self._check_meta_finished()
             self.state["counters"]["files"] = sum(1 for t in [self._main, *self._tails.values()] if t.inode is not None)
             self._events = None
             return events
@@ -488,15 +597,19 @@ class Collector:
         if not isinstance(o, dict):
             c["malformed_lines"] += 1
             return
+        if self.host == "agy":
+            self._agy_line(t, o, c)
+            return
         sid = o.get("sessionId")
         if sid is not None and sid != self.session_id:
             c["foreign_lines"] += 1                       # copied from a resumed-from session
             return
         typ = o.get("type")
         ts = o.get("timestamp") if isinstance(o.get("timestamp"), str) else None
-        cwd = o.get("cwd") if isinstance(o.get("cwd"), str) else self._cwd
-        if cwd and self._cwd is None:
-            self._cwd = cwd
+        line_cwd = o.get("cwd") if isinstance(o.get("cwd"), str) and o.get("cwd") else None
+        if line_cwd:
+            self._cwd = line_cwd
+        cwd = line_cwd or self._cwd
         if typ == "assistant":
             self._touch(t.key)
             self._assistant(o, t.key, ts, cwd)
@@ -560,13 +673,7 @@ class Collector:
         """Short human label + extras for tool_started. Never includes commands, patterns or contents."""
         extra = {}
         if name == "Bash":
-            cmd = inp.get("command")
-            word = cmd.split(None, 1)[0] if isinstance(cmd, str) and cmd.strip() else ""
-            if "=" in word:
-                word = "env"                              # VAR=secret cmd ...: do not keep the assignment
-            word = posixpath.basename(word)[:30]
-            extra["cmd_len"] = len(cmd) if isinstance(cmd, str) else 0
-            return ("Bash: " + word if word else "Bash"), extra
+            return _shell_label("Bash", inp.get("command"))
         if name in FILE_TOOLS:
             for field in FILE_TOOLS[name][0]:
                 p = inp.get(field)
@@ -742,3 +849,144 @@ class Collector:
             if meta and meta.get("finished") is True:
                 node = self.state["agents"].get(t.key)
                 self._finish(t.key, "done", node["last_ts"] if node else None)
+
+    # ---------------------------------------------------------------- agy lines
+
+    def _agy_line(self, t, o, c):
+        typ = o.get("type")
+        ts = o.get("created_at") if isinstance(o.get("created_at"), str) else None
+        if typ == "PLANNER_RESPONSE":
+            self._touch(t.key)
+            self._agy_planner(t, o, ts)
+        elif typ == "GENERIC":
+            self._touch(t.key)
+            self._agy_generic(t, o, ts)
+        elif typ == "SYSTEM_MESSAGE":
+            self._touch(t.key)
+            self._agy_system(o, ts)
+        elif typ == "USER_INPUT":
+            self._touch(t.key)
+        else:
+            c["unknown_lines"] += 1
+            ut = c["unknown_types"]
+            name = typ if isinstance(typ, str) else "<none>"
+            if name in ut or len(ut) < MAX_UNKNOWN_TYPES:
+                ut[name] = ut.get(name, 0) + 1
+
+    def _agy_label(self, name, args):
+        if name == "run_command":
+            return _shell_label("run_command", args.get("CommandLine"))
+        if name in AGY_FILE_TOOLS:
+            p = args.get("Path")
+            if isinstance(p, str) and p:
+                return "%s: %s" % (name, posixpath.basename(p.rstrip("/"))[:60]), {}
+            return name, {}
+        if name == "invoke_subagent":
+            role = _short(args.get("Role"), 40)
+            return ("invoke_subagent: " + role if role else "invoke_subagent"), {}
+        return name[:60], {}
+
+    def _agy_planner(self, t, o, ts):
+        step = o.get("step_index")
+        conv_id = self._conv_ids.get(t.key, self.session_id)
+        mid = ("%s:%s" % (conv_id, step)) if step is not None else None
+        tok = {"input": _int(o.get("input_tokens")), "output": _int(o.get("output_tokens")),
+               "cache_read": _int(o.get("cache_read_tokens")), "cache_write_5m": 0, "cache_write_1h": 0}
+        model = o.get("model") if isinstance(o.get("model"), str) and o.get("model") else "unknown"
+        if any(tok.values()) and (mid is None or mid not in self.state["_seen_msgs"]):
+            self._emit(type="usage", ts=ts, agent=t.key, msg_id=mid, model=model, advisor=False, **tok)
+        calls = o.get("tool_calls")
+        has_calls = isinstance(calls, list) and len(calls) > 0
+        if has_calls:
+            if t.key != "main" and t.key in self._finished:
+                node = self.state["agents"].get(t.key)
+                fin_ts = node["finished_at"] if node else None
+                if fin_ts is None or (ts is not None and ts > fin_ts):
+                    self._finished.discard(t.key)
+                    self._emit(type="agent_started", ts=ts, agent=t.key, resume=True)
+            step_tag = step if step is not None else 0
+            for i, tc in enumerate(calls):
+                if not isinstance(tc, dict):
+                    continue
+                name = tc.get("name")
+                if not isinstance(name, str) or not name:
+                    continue
+                tid = "%s:s%s:t%d" % (t.key, step_tag, i)
+                if tid in self._seen_tools:
+                    continue
+                self._seen_tools.add(tid)
+                raw_args = tc.get("args")
+                args = {k: _unwrap_arg(v) for k, v in raw_args.items()} if isinstance(raw_args, dict) else {}
+                label, extra = self._agy_label(name, args)
+                self._emit(type="tool_started", ts=ts, agent=t.key, tool_use_id=tid, tool=name,
+                           label=label, **extra)
+                self._pending_tools.setdefault(t.key, []).append((tid, name))
+                if name in AGY_FILE_TOOLS:
+                    p = args.get("Path")
+                    if isinstance(p, str):
+                        rel = self._rel(p, self._cwd)
+                        if rel:
+                            self._emit(type="file_touched", ts=ts, agent=t.key, path=rel,
+                                       op=AGY_FILE_TOOLS[name])
+                elif name == "invoke_subagent":
+                    self._agy_spawn(tid, t.key, args, ts)
+        if t.key != "main" and not has_calls:
+            status = o.get("status")
+            if isinstance(status, str) and status.upper() in ("ERROR", "FAILED", "CANCELLED"):
+                self._finish(t.key, "error", ts)
+            elif status in (None, "DONE"):
+                node = self.state["agents"].get(t.key)
+                if node and (node["messages"] > 0 or node["tools_started"] > 0):
+                    self._finish(t.key, "done", ts)
+
+    def _agy_spawn(self, tid, parent, args, ts):
+        if tid in self._spawn:
+            return
+        self._spawn[tid] = tid
+        pnode = self.state["agents"].get(parent)
+        depth = (pnode["depth"] if pnode else 0) + 1
+        self._emit(type="agent_spawned", ts=ts, agent=tid, parent=parent, depth=depth, tool_use_id=tid,
+                   name=_short(args.get("Role"), 60), agent_type=_short(args.get("TypeName"), 80),
+                   model=_short(args.get("Model"), 80))
+        self._touch(tid)
+
+    def _agy_generic(self, t, o, ts):
+        q = self._pending_tools.get(t.key)
+        if not q:
+            return
+        content = o.get("content") if isinstance(o.get("content"), str) else ""
+        idx = 0
+        if "Created the following subagent:" in content:
+            for i, (_, n) in enumerate(q):
+                if n == "invoke_subagent":
+                    idx = i
+                    break
+        tid, name = q.pop(idx)
+        is_err = _agy_is_error(o.get("status"), content, name)
+        if tid not in self._done_tools:
+            self._done_tools.add(tid)
+            self._emit(type="tool_finished", ts=ts, agent=t.key, tool_use_id=tid, is_error=is_err)
+        if name == "invoke_subagent":
+            if is_err:
+                self._finish(tid, "error", ts)
+                return
+            conv_id, sub_path = _parse_subagent_generic(content, _agy_brain_dir(self.path))
+            if conv_id and sub_path:
+                self._conv_ids[tid] = conv_id
+                self._conv_to_key[conv_id] = tid
+                pnode = self.state["agents"].get(t.key)
+                depth = (pnode["depth"] if pnode else 0) + 1
+                if sub_path not in self._tails:
+                    self._tails[sub_path] = _Tail(sub_path, tid)
+                    self._emit(type="agent_started", ts=ts, agent=tid, agent_id=conv_id,
+                               parent=t.key, depth=depth)
+                    self._touch(tid)
+
+    def _agy_system(self, o, ts):
+        content = o.get("content")
+        if not isinstance(content, str):
+            return
+        for m in re.finditer(r"\[Message\][^\n]*?\bsender=([^\s\]]+)", content):
+            tid = self._conv_to_key.get(m.group(1))
+            if tid:
+                self._finish(tid, "done", ts)

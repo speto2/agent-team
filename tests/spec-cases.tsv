@@ -1,5 +1,5 @@
 # Columns (tab-separated): name, host (claude|agy|nohost), args text, expected JSON.
-# Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null), dashboard (true when the standalone --dashboard word was given, else false), dashboard_line (the line printed for the flag on a host that is not Claude Code, else null).
+# Expected JSON keys (all optional, only listed keys are compared): stop, goal, roles (list of "name" or "name (model effort)"), model ("model effort" or null), extra (exact extra line or null), dashboard (true when the standalone --dashboard word was given, else false), dashboard_line (the line printed for the flag on a host that is neither Claude Code nor agy, else null).
 # Lines starting with # and blank lines are ignored. Run: python3 tests/parse-spec.py --test
 plain-goal	claude	fix the failing date test	{"stop":null,"goal":"fix the failing date test","roles":[],"model":null}
 roles-basic	claude	fix it roles: researcher, implementer, reviewer	{"stop":null,"goal":"fix it","roles":["researcher","implementer","reviewer"]}
@@ -73,9 +73,9 @@ dash-case-sensitive	claude	fix it --Dashboard	{"stop":null,"goal":"fix it --Dash
 dash-only	claude	--dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
 dash-usage-stop	claude	g model: opus high extra --dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
 dash-value-stop	claude	--dashboard g model: gpt	{"stop":"allowed-host","dashboard":true,"dashboard_line":null}
-dash-nohost	nohost	fix it --dashboard	{"stop":null,"goal":"fix it","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}
-dash-nohost-roles-model	nohost	--dashboard fix it roles: a, b model: opus	{"stop":null,"goal":"fix it","roles":["a","b"],"model":"opus","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}
+dash-nohost	nohost	fix it --dashboard	{"stop":null,"goal":"fix it","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code and agy only"}
+dash-nohost-roles-model	nohost	--dashboard fix it roles: a, b model: opus	{"stop":null,"goal":"fix it","roles":["a","b"],"model":"opus","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code and agy only"}
 dash-nohost-none	nohost	fix it	{"stop":null,"goal":"fix it","dashboard":false,"dashboard_line":null}
 dash-nohost-value-stop	nohost	g model: gpt --dashboard	{"stop":"allowed-values","dashboard":true,"dashboard_line":null}
 dash-nohost-usage-stop	nohost	--dashboard	{"stop":"usage","dashboard":true,"dashboard_line":null}
-dash-agy	agy	fix it --dashboard model: flash	{"stop":null,"goal":"fix it","model":"flash","dashboard":true,"dashboard_line":"dashboard unavailable: Claude Code only"}
+dash-agy	agy	fix it --dashboard model: flash	{"stop":null,"goal":"fix it","model":"flash","dashboard":true,"dashboard_line":null}
