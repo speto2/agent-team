@@ -11,3 +11,4 @@ stop-bad-model	stop	claude	fix it model: gpt
 stop-roles-no-items	stop	claude	fix it roles:	
 full-roles-haiku-low	full	claude	fix the failing test roles: tester, fixer model: haiku low	{"budget":1.5}
 full-no-roles	full	claude	fix the failing test in this repo	{"budget":2.0}
+full-fixer-reviewer	full	claude	fix the failing test roles: fixer, reviewer model: haiku low	{"budget":2.0}

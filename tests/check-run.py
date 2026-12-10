@@ -23,7 +23,8 @@ Checks (PASS/FAIL/SKIP per run):
   R3  line "Team plan" before the first Agent call
   R4  line "Goal: ..." before the first Agent call
   R5  header "| Role | Agent | Model | Task | Output |" before the first Agent call
-  R6  Agent calls match table rows (one per row; a retry only after an is_error
+  R6  Agent calls match table rows (one per row, matched by the call's name
+      first, then "Role: <role>", description, prompt; a retry only after an is_error
       result for that row's earlier call)
   R7  Model cell matches the call's model/effort (agent/environment default: none
       set; "(ignored: host cannot set it)": skipped)
@@ -33,6 +34,14 @@ Checks (PASS/FAIL/SKIP per run):
       **Verification**, **Unverified, failed or left** in that order, no # headings
   R10 --expect-model: every Agent call has that model (and effort if given)
   R11 --expect-roles: table roles equal this comma-separated list, in order
+  R12 line "Baseline: ..." before the first Agent call
+  R13 fix rounds: every SendMessage goes to a table role (matched by its Agent
+      call's name, the agentId in its Agent result, or the role name) and no
+      role gets more than 3; R6 also accepts a new Agent call for a role after
+      a SendMessage to it returned is_error
+  R14 the final report's **Roles** section gives "rounds: <n>" for every table
+      role, and n equals the SendMessage count for that role (value not
+      compared in the fallback)
 
 Exit: 0 all pass (or skip), 1 any FAIL, 2 usage error / unreadable file.
 
@@ -51,6 +60,8 @@ LABELS = ["Result", "Roles", "Conflicts resolved", "Verification",
 USAGE = "Usage: /agent-team"
 IGNORED = "(ignored: host cannot set it)"
 AGENT_TOOLS = ("Agent", "Task")
+MSG_TOOLS = ("SendMessage",)
+MAX_ROUNDS = 3
 MARKER = "<command-name>/agent-team</command-name>"
 
 
@@ -66,9 +77,20 @@ def _is_start(msg_content):
     return any(MARKER in t or t.lstrip().startswith("/agent-team") for t in texts)
 
 
+def _result_text(content):
+    """Text of a tool_result content (a string or a list of text blocks)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text") or "" for b in content
+                         if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
 def read_runs(path, want_all):
     """One pass. Returns (format, [events per run]). Event tuples:
-    ("start",), ("text", s), ("use", id, input), ("result", id, is_error),
+    ("start",), ("text", s), ("use", id, name, input),
+    ("result", id, is_error, text),
     ("other",)  - a user text that is not a tool_result."""
     fmt = "session"
     runs, cur, seen_start = [], [], False
@@ -114,7 +136,8 @@ def read_runs(path, want_all):
                                 b.get("input") or {}))
                 elif t == "user" and bt == "tool_result":
                     cur.append(("result", b.get("tool_use_id"),
-                                bool(b.get("is_error"))))
+                                bool(b.get("is_error")),
+                                _result_text(b.get("content"))))
                 elif t == "user":
                     cur.append(("other",))
     if cur:
@@ -159,6 +182,8 @@ def word_in(role, text):
 
 def score(role, inp):
     desc, prompt = inp.get("description") or "", inp.get("prompt") or ""
+    if inp.get("name") and norm(inp["name"]) == norm(role):
+        return 4
     if re.match(r"\s*Role:\s*" + re.escape(role) + r"(?![\w-])", prompt, re.I):
         return 3
     if word_in(role, desc):
@@ -178,6 +203,46 @@ def final_text(events):
         elif seen:
             break
     return "\n".join(reversed(out))
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", "-", str(s or "").lower()).strip("-")
+
+
+def match_messages(roles, calls, msgs, rtext):
+    """-> ({row index: [SendMessage uses]}, [unmatched uses]). A message's `to`
+    matches a row by its Agent calls' `name`, an agentId in their results, or
+    the role name itself (all compared after norm())."""
+    keys = {}
+    for i, r in enumerate(roles):
+        ks = {norm(r)}
+        for c in calls.get(i, []):
+            if c[3].get("name"):
+                ks.add(norm(c[3]["name"]))
+            ks.update(norm(a) for a in re.findall(r"agentId:\s*([\w-]+)", rtext.get(c[1], "")))
+        keys[i] = ks
+    rounds, stray = {i: [] for i in range(len(roles))}, []
+    for m in msgs:
+        to = norm(m[3].get("to"))
+        hit = next((i for i in range(len(roles)) if to and to in keys[i]), None)
+        (stray if hit is None else rounds[hit]).append(m)
+    return rounds, stray
+
+
+def roles_section(flines):
+    """Lines after the **Roles** label up to the next report label, or None."""
+    lab = r"\s*(?:[-*]\s+)?(?:#+\s*)?\*\*{}\*\*"
+    start = next((i for i, ln in enumerate(flines)
+                  if re.match(lab.format("Roles"), ln)), None)
+    if start is None:
+        return None
+    others = [x for x in LABELS if x != "Roles"]
+    out = []
+    for ln in flines[start + 1:]:
+        if any(re.match(lab.format(re.escape(x)), ln) for x in others):
+            break
+        out.append(ln)
+    return out
 
 
 # ---------------------------------------------------------------- checks
@@ -218,7 +283,8 @@ def check_run(events, idx, args):
             f"missing: {miss}" if miss else f"{len(args.expect_line)} line(s) found")
 
     def skip_rest(why):
-        for cid in ("R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11"):
+        for cid in ("R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11",
+                    "R12", "R13", "R14"):
             if not any(c["id"] == cid for c in checks):
                 add(cid, "SKIP", why)
 
@@ -240,13 +306,22 @@ def check_run(events, idx, args):
         "table header before first Agent call" if found
         else "no '| Role | Agent | Model | Task | Output |' header before first Agent call")
 
+    # R12
+    base = any(x.startswith("Baseline:") for x in stripped)
+    add("R12", "PASS" if base else "FAIL",
+        "Baseline line before first Agent call" if base
+        else "no 'Baseline: ...' line before first Agent call")
+
     # R6: assign each call to its best-scoring row
     roles = [r[0] for r in rows]
-    results = {}
+    results, rtext = {}, {}
     for e in events:
         if e[0] == "result":
             results[e[1]] = e[2]
+            rtext[e[1]] = e[3]
+    msgs = [e for e in events if e[0] == "use" and e[2] in MSG_TOOLS]
     fallback = bool(rows) and all(r[1].lower().startswith("none") for r in rows)
+    rounds, stray = {}, []
     if not found or not rows:
         add("R6", "FAIL", f"no table rows to match ({len(uses)} Agent call(s))")
         calls = {}
@@ -260,6 +335,7 @@ def check_run(events, idx, args):
                 unmatched += 1
             else:
                 calls[sc.index(best)].append(u)
+        rounds, stray = match_messages(roles, calls, msgs, rtext)
         probs = []
         if bad:
             probs.append(f"{bad} malformed row(s)")
@@ -274,7 +350,8 @@ def check_run(events, idx, args):
             if not cl:
                 probs.append(f"role '{r[0]}' has no Agent call")
                 continue
-            noerr = [c[1] for c in cl[:-1] if not results.get(c[1])]
+            msg_err = any(results.get(m[1]) for m in rounds.get(i, []))
+            noerr = [c[1] for c in cl[:-1] if not results.get(c[1]) and not msg_err]
             if noerr:
                 probs.append(f"role '{r[0]}' has {len(cl)} calls; retry without error result")
         add("R6", "FAIL" if probs else "PASS",
@@ -286,7 +363,7 @@ def check_run(events, idx, args):
     for i, r in enumerate(rows):
         cl = calls.get(i) or []
         out["rows"].append({"role": r[0], "agent": r[1], "model": r[2],
-                            "calls": len(cl)})
+                            "calls": len(cl), "rounds": len(rounds.get(i, []))})
         if not cl:
             continue
         inp = cl[0][3]
@@ -352,6 +429,36 @@ def check_run(events, idx, args):
             probs.append("labels out of order")
         add("R9", "FAIL" if probs else "PASS",
             "; ".join(probs) if probs else "5 labels in order")
+
+    # R13
+    if not rows:
+        add("R13", "SKIP", "no table rows")
+    else:
+        probs = [f"SendMessage to {m[3].get('to')!r} matches no role" for m in stray]
+        probs += [f"role '{r}' has {len(rounds.get(i, []))} rounds (max {MAX_ROUNDS})"
+                  for i, r in enumerate(roles) if len(rounds.get(i, [])) > MAX_ROUNDS]
+        add("R13", "FAIL" if probs else "PASS",
+            "; ".join(probs) if probs else f"{len(msgs)} fix message(s), all within budget")
+
+    # R14
+    if not rows:
+        add("R14", "SKIP", "no table rows")
+    else:
+        sec = roles_section(ft.splitlines())
+        if sec is None:
+            add("R14", "FAIL", "no **Roles** section in the final report")
+        else:
+            probs = []
+            for i, r in enumerate(roles):
+                hit = next((m for ln in sec if word_in(r, ln)
+                            for m in [re.search(r"rounds:\s*(\d+)", ln)] if m), None)
+                if not hit:
+                    probs.append(f"no 'rounds: <n>' for role '{r}'")
+                elif not fallback and int(hit.group(1)) != len(rounds.get(i, [])):
+                    probs.append(f"role '{r}' reports rounds: {hit.group(1)}, "
+                                 f"transcript has {len(rounds.get(i, []))}")
+            add("R14", "FAIL" if probs else "PASS",
+                "; ".join(probs) if probs else f"rounds reported for {len(roles)} role(s)")
 
     # R10
     if not args.expect_model:

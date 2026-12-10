@@ -5,9 +5,11 @@ A slash-command skill that has a small, coordinated team of agents complete one 
 You type `/agent-team <goal>`. The skill acts as coordinator:
 
 1. Prints a team plan table (`| Role | Agent | Model | Task | Output |`).
-2. Starts one subagent per role, running independent roles in parallel. A role gets a fitting custom agent from the session (for example one added by a plugin) when there is one.
-3. Merges the outputs, resolves conflicts and runs a verification step.
-4. Prints a final report with five bold labels: **Result**, **Roles**, **Conflicts resolved**, **Verification**, **Unverified, failed or left**.
+2. Runs the project's existing checks (tests, type checks, linters) and prints a `Baseline:` line.
+3. Starts one subagent per role, running independent roles in parallel. A role gets a fitting custom agent from the session (for example one added by a plugin) when there is one.
+4. Merges the outputs, resolves conflicts and runs a verification step against the baseline.
+5. Sends each new failure back to the subagent that caused it, with the exact failing output, for up to 3 rounds per role.
+6. Prints a final report with five bold labels: **Result**, **Roles** (with `rounds: <n>` per role), **Conflicts resolved**, **Verification**, **Unverified, failed or left**.
 
 ## Installation
 
@@ -77,8 +79,10 @@ The skill splits the command at the last ` model:` and the last ` roles:`. If yo
 Other behavior:
 
 - **Slash-only.** `disable-model-invocation: true` in the frontmatter means the skill runs only when you type `/agent-team`.
-- **Custom agents.** On Claude Code, the coordinator reads the session's custom agents (your own, or ones from plugins such as ECC) and gives each role the one whose description fits its task and the goal's stack, for example `ecc:python-reviewer` for a Python review. Roles are chosen from the goal first; an agent's description never adds or renames a role. A role that writes files only gets an agent with write and edit tools. Built-in agents, agents that only a named workflow may start, and agents needing a tool the session lacks are skipped. No clear fit, or a failed start, means the default subagent; a failed start is also reported under **Unverified, failed or left**. The plan's Agent column shows each role's agent or `default`. `agy` uses the default subagent for every role for now.
-- **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it. If the verifier's agent has no shell, the coordinator runs the checks.
+- **Custom agents.** On Claude Code, the coordinator reads the session's custom agents (your own, or ones from plugins such as ECC) and gives each role the one whose description fits its task and the goal's stack, for example `ecc:python-reviewer` for a Python review. Roles are chosen from the goal first; an agent's description never adds or renames a role. A role that writes files only gets an agent with write and edit tools. Built-in agents, agents that only a named workflow may start, and agents needing a tool the session lacks are skipped. No clear fit, or a failed start, means the default subagent; a failed start is also reported under **Unverified, failed or left**. The plan's Agent column shows each role's agent or `default`. `agy` supports `model:` values (`inherit`, `flash_lite`, `flash`, `pro`) with no effort setting; its agent list omits per-agent tool lists, so write roles use the default subagent (`self`) while read-only roles can use a fitting listed custom agent.
+- **Verifier.** A reviewer role verifies the result if the plan has one. Otherwise the coordinator verifies it. If the verifier's agent has no shell, the coordinator runs the checks. A reviewer role starts after every role that writes files, and its brief holds the goal, the tasks and the changed files or diff, not the other roles' reports.
+- **Baseline.** Before any role starts, the coordinator runs the checks the project already has and prints `Baseline: <each check and its result>`, or `Baseline: none`. Afterwards only new failures and higher warning counts count against the team; checks that already failed are reported under **Verification**.
+- **Fix loop.** Each new failure, or a reviewer finding, goes back to the same subagent with the exact failing output, by message, not a new subagent. After the fixes, the checks rerun and the reviewer looks again. One round is one message sent back to a role; each role gets at most 3 rounds (fixed). The loop stops when everything is green or no failing role has rounds left. **Roles** shows `rounds: <n>` per role, and failures still open are listed under **Unverified, failed or left** with their last output.
 - **Fallback.** If the host cannot start subagents, the coordinator does each role itself, in plan order, under a `Role: <name>` heading. The plan and the report stay the same.
 - **Limits.** One team per run, no nested teams, and nothing kept between runs.
 - **Host tools.** `SKILL.md` uses capability phrases only. [`references/host-mapping.md`](skills/agent-team/references/host-mapping.md) maps each phrase to its Claude Code and `agy` tool name.
@@ -100,12 +104,16 @@ tests/
 
 ## Status
 
-v1 is not fully verified yet. Both hosts were tested, but `SKILL.md` changed on 2026-11-30 and 2026-12-01 and the `agy` checks have not been re-run since.
+v1 is not fully verified yet. Both hosts were tested, but `SKILL.md` changed on 2026-11-30, 2026-12-01 and 2026-12-09 (baseline and fix loop) and the `agy` checks have not been re-run since.
 
 Known limitations:
 
+- The fix loop has not yet run a real fix round live: in the `full-fixer-reviewer` eval the fixer passed first time. Sending a failure back, the rerun and the second review are covered only by the `tests/fixtures/run` transcripts that `check-run.py` grades.
+- The fix loop on `agy` is unverified: its "name a subagent" row is unknown, and whether `send_message` can resume a finished subagent is untested.
+- "A reviewer role starts after the writers" is checked only as `SKILL.md` text (C9); no transcript check enforces the order.
+
 - Parallel subagent starts on `agy` are unverified.
-- Custom agents on `agy` are not supported yet.
+- Custom agents on `agy` lack per-agent tool lists in the prompt, so write roles stay on `default`.
 - Agent matching uses the coordinator's judgement of each agent's description; the static check cannot test it.
 - The Claude Code tool for step tracking is unverified. Without one, the coordinator keeps the step list in its messages.
 - Global style rules that compress output can hide the team plan. If the plan does not print, turn those rules off for `/agent-team` runs.
@@ -134,7 +142,7 @@ All active checks (C1–C5, C7–C11) must pass:
 | C5 | The frontmatter is at most 1024 characters. |
 | C7 | `SKILL.md` contains no host tool names or host-specific strings. |
 | C8 | `SKILL.md` links `references/host-mapping.md`. |
-| C9 | `SKILL.md` contains the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. |
+| C9 | `SKILL.md` contains the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. It also checks the `## Baseline` section (before `## Run`), the reviewer ordering and brief, the `## Fix loop` rules (round definition, 3-round cap, no new subagent for a fix) and `rounds: <n>` in **Roles**. |
 | C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, and the rows `agy` treats as cannot set. The model and effort values are checked only as backticked values on their bullets, so the list lives in one place. |
 | C11 | The check IDs the script runs match the IDs in this table and the range in the project tree comment. A missing `README.md` fails. |
 

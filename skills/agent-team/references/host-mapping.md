@@ -4,12 +4,13 @@ Tool names for each capability phrase used in SKILL.md.
 
 | Capability | Claude Code | agy |
 |---|---|---|
-| start a subagent | `Agent`, `subagent_type: general-purpose` | `invoke_subagent`, `TypeName: self` |
-| start a read-only subagent | `Agent`, `subagent_type: Explore` | `invoke_subagent`, `TypeName: research` |
-| list custom agents | the `Available agent types` list in the system prompt (name, description, tools) | unverified: none known; treat as none |
-| start a custom agent | `Agent`, `subagent_type: <listed name>`, plugin prefix kept (such as `ecc:code-reviewer`) | unverified: none known; treat as none |
-| set a subagent model | `Agent`, `model` | unverified: none known; treat as cannot set |
-| set a subagent effort | `Agent`, `effort` | unverified: none known; treat as cannot set |
+| start a subagent | `Agent`, `subagent_type: general-purpose` | `invoke_subagent`, `TypeName: self`, `Role` (2–5 words), `Workspace: inherit` (default) |
+| start a read-only subagent | `Agent`, `subagent_type: Explore` | `invoke_subagent`, `TypeName: research`, `Role` (2–5 words) |
+| list custom agents | the `Available agent types` list in the system prompt (name, description, tools) | the `Available subagents` list in `<subagents>` (name and description only; no `tools` list) |
+| start a custom agent | `Agent`, `subagent_type: <listed name>`, plugin prefix kept (such as `ecc:code-reviewer`) | `invoke_subagent`, `TypeName: <listed name>`, `Role` (2–5 words); use `default` (`self`) for write roles since tools are not listed |
+| set a subagent model | `Agent`, `model` | `invoke_subagent`, `Model` |
+| set a subagent effort | `Agent`, `effort` | none (`invoke_subagent` has no effort parameter) |
+| name a subagent | `Agent`, `name` (then `SendMessage` `to: <name>`) | unverified: none known; message the subagent by the id `invoke_subagent` returns |
 | message a subagent | `SendMessage` | `send_message` |
 | run a shell command | `Bash` | `run_command` |
 | read a file | `Read` | `read_file` |
@@ -26,18 +27,19 @@ Values every spec (`model:`, plain words, or a role's `(...)`) accepts, per host
 
 - Claude Code model: `haiku`, `sonnet`, `opus`, `fable`.
 - Claude Code effort: `low`, `medium`, `high`, `xhigh`, `max`.
-- agy: unverified; treat as unable to set a model or effort.
+- agy model: `inherit`, `flash_lite`, `flash`, `pro`.
+- agy effort: none (not supported by `invoke_subagent`).
 
 ## Built-in agents
 
 Not custom agents; skip them when giving roles an agent.
 
 - Claude Code: `general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`.
-- agy: unverified; treat every agent type as built-in.
+- agy: `self`, `research`, `image-generator`.
 
 ## Parallel starts
 
 - Claude Code: several `Agent` calls in one response run in parallel (`dispatching-parallel-agents/SKILL.md` L68-L77).
-- agy: several `invoke_subagent` calls in one turn. **Unverified.**
+- agy: several `invoke_subagent` calls in one turn (launches in background and wakes parent on message; live team run unverified).
 
 If neither subagent tool exists, use the fallback in SKILL.md.

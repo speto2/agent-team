@@ -33,7 +33,7 @@ k1=(
   'start a subagent' 'start a read-only subagent' 'message a subagent' 'run a shell command'
   'read a file' 'write a file' 'edit a file' 'ask the user' 'track steps'
   'set a subagent model' 'set a subagent effort'
-  'list custom agents' 'start a custom agent'
+  'list custom agents' 'start a custom agent' 'name a subagent'
 )
 # K7: required in host-mapping.md
 k7=(
@@ -44,10 +44,12 @@ k7=(
   'write_file' 'edit_file' 'ask_question' 'update_steps'
   '`model`' '`effort`'
   'accepts any listed model, optionally followed by any listed effort'
-  '`model` | unverified: none known; treat as cannot set' '`effort` | unverified: none known; treat as cannot set'
+  '`invoke_subagent`, `Model`' 'has no effort parameter'
   'Available agent types' 'subagent_type: <listed name>'
+  'Available subagents' 'TypeName: <listed name>' 'Role'
+  '`Agent`, `name`'
   '`general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`'
-  'treat every agent type as built-in'
+  '`self`, `research`, `image-generator`'
 )
 # K3 start, K4 literals, K5 headings in order
 c9=(
@@ -76,7 +78,12 @@ c9=(
   'never print a built-in agent'"'"'s name there'
   'never add a role, rename a role' 'In the fallback, use no custom agent.'
   'takes only the first two' '`agent default`' 'start a custom agent with that name'
-  'overrides the agent' 'fails to start' 'each role'"'"'s agent, output and status'
+  'overrides the agent' 'fails to start' 'each role'"'"'s agent, output, status and `rounds: <n>`'
+  '## On agy' 'ignore it on Claude Code'
+  '## Baseline' 'Baseline: <each check and its result>' '`Baseline: none`'
+  'starts after every role that changes files has finished' 'not the other roles'"'"' reports'
+  '## Fix loop' 'already failed in the baseline is not a failure' 'Never start a new subagent for a fix'
+  'One round is one message sent back to a role' 'at most 3 rounds'
 )
 
 # missing_in FILE PATTERN... : print each pattern not found as a fixed string, space-separated
@@ -157,6 +164,10 @@ else
   pw=$(grep -nF -- 'remove that plain-words phrase' "$skill" | head -n 1 | cut -d: -f1)
   rs=$(grep -nF -- 'split it at the last ` roles:`' "$skill" | head -n 1 | cut -d: -f1)
   if [ -n "$pw" ] && [ -n "$rs" ] && [ "$pw" -ge "$rs" ]; then miss="$miss [plain-words removal after roles split]"; fi
+  # the baseline runs before any role starts
+  bl=$(grep -nx -- '## Baseline' "$skill" | head -n 1 | cut -d: -f1)
+  rn=$(grep -nx -- '## Run' "$skill" | head -n 1 | cut -d: -f1)
+  if [ -n "$bl" ] && [ -n "$rn" ] && [ "$bl" -ge "$rn" ]; then miss="$miss [## Baseline after ## Run]"; fi
   if [ -z "$miss" ]; then pass C9; else fail C9 "missing:$miss"; fi
 fi
 
@@ -167,9 +178,10 @@ else
   miss=$(missing_in "$map" "${k7[@]}")
   # The model and effort value lists live only in host-mapping.md: require each bullet
   # to exist with at least one backticked value, without repeating the values here.
-  for b in 'Claude Code model:' 'Claude Code effort:'; do
+  for b in 'Claude Code model:' 'Claude Code effort:' 'agy model:'; do
     grep -E -- "^- $b.*\`[^\`]+\`" "$map" > /dev/null || miss="$miss [bullet '- $b' with a backticked value]"
   done
+  grep -E -- "^- agy effort:.*none" "$map" > /dev/null || miss="$miss [bullet '- agy effort:' stating none]"
   if [ -z "$miss" ]; then pass C10; else fail C10 "missing:$miss"; fi
 fi
 
