@@ -47,7 +47,7 @@ k7=(
   '`invoke_subagent`, `Model`' 'has no effort parameter'
   'Available agent types' 'subagent_type: <listed name>'
   'Available subagents' 'TypeName: <listed name>' 'Role'
-  '`Agent`, `name`'
+  'never pass `name` or `team_name` to `Agent`' 'never call `TeamCreate`' '## No team features'
   '`general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`'
   '`self`, `research`, `image-generator`'
 )

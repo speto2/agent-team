@@ -99,6 +99,7 @@ Never wait on, read or depend on the dashboard, and never let it fail or stop th
 Without the flag, do nothing for the dashboard.
 
 For each role, start a subagent: one per role, and no more.
+Never use the host's team or teammate feature, even when it is turned on: every role is a plain subagent (see "No team features" in references/host-mapping.md).
 If the host can name a subagent, name each subagent after its role; otherwise keep the id its start returns, so you can message a subagent later.
 For a role that changes nothing, start a read-only subagent instead.
 For a role with a custom agent, start a custom agent with that name instead; if the role changes nothing, its brief says to change nothing.
