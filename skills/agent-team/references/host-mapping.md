@@ -10,7 +10,7 @@ Tool names for each capability phrase used in SKILL.md.
 | start a custom agent | `Agent`, `subagent_type: <listed name>`, plugin prefix kept (such as `ecc:code-reviewer`) | `invoke_subagent`, `TypeName: <listed name>`, `Role` (2–5 words); use `default` (`self`) for write roles since tools are not listed |
 | set a subagent model | `Agent`, `model` | `invoke_subagent`, `Model` |
 | set a subagent effort | `Agent`, `effort` | none (`invoke_subagent` has no effort parameter) |
-| name a subagent | `Agent`, `name` (then `SendMessage` `to: <name>`) | unverified: none known; message the subagent by the id `invoke_subagent` returns |
+| name a subagent | none: never pass `name` or `team_name` to `Agent` (a named spawn becomes an Agent Teams teammate when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is set); keep the `agentId` the `Agent` result returns and use it as `SendMessage` `to:` | unverified: none known; message the subagent by the id `invoke_subagent` returns |
 | message a subagent | `SendMessage` | `send_message` |
 | run a shell command | `Bash` | `run_command` |
 | read a file | `Read` | `read_file` |
@@ -43,6 +43,11 @@ Not custom agents; skip them when giving roles an agent.
 - agy: several `invoke_subagent` calls in one turn (launches in background and wakes parent on message; live team run unverified).
 
 If neither subagent tool exists, use the fallback in SKILL.md.
+
+## No team features
+
+- Claude Code: never call `TeamCreate` or `TeamDelete`, and never pass `name` or `team_name` to `Agent`, even when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is set. Every role is a plain `Agent` subagent, messaged by its `agentId`.
+- agy: use only `invoke_subagent`; see "On agy" in SKILL.md.
 
 ## Dashboard
 
