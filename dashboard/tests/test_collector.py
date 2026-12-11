@@ -268,6 +268,20 @@ class TurnsActivityLoop(unittest.TestCase):
         a = _snap_agent([spawn, done], "sub")                         # done, never ran a tool
         self.assertEqual(a["activity"], "D" * 60)
 
+    def test_handback_is_never_the_activity(self):
+        spawn = _ts(1, {"type": "agent_spawned", "agent": "sub", "parent": "main", "depth": 1,
+                        "description": "survey files"})
+        s1 = _ts(2, {"type": "tool_started", "agent": "sub", "tool_use_id": "t1", "tool": "Read",
+                     "label": "Read: a.py"})
+        f1 = _ts(3, {"type": "tool_finished", "agent": "sub", "tool_use_id": "t1", "is_error": False})
+        hb = _ts(4, {"type": "tool_started", "agent": "sub", "tool_use_id": "h", "tool": "SubagentHandback",
+                     "label": "SubagentHandback"})
+        done = _ts(5, {"type": "agent_finished", "agent": "sub", "status": "done"})
+        self.assertEqual(_snap_agent([spawn, s1, f1, hb], "sub")["activity"], "Read: a.py")   # open
+        self.assertEqual(_snap_agent([spawn, s1, f1, hb, done], "sub")["activity"], "Read: a.py")
+        self.assertEqual(_snap_agent([spawn, hb, done], "sub")["activity"], "survey files")
+        self.assertEqual(_snap_agent([spawn, s1, f1, hb, done], "sub")["tools"]["started"], 2)
+
     def test_activity_is_capped_and_graph_nodes_carry_fields(self):
         evs = _calls([("Read: " + "x" * 60, None, False)])
         snap = col.to_state(col.state_from_events(evs))

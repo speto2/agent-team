@@ -116,6 +116,7 @@ def compute_cost(pricing, model, tokens):
 # ------------------------------------------------------------------------------- state and fold
 
 LOOP_KEEP = 8   # tool signatures kept per agent for loop detection
+QUIET_TOOLS = ("SubagentHandback",)   # never shown as last activity, never counted for loops
 
 def new_state(session_id=None):
     return {
@@ -208,8 +209,9 @@ def fold(state, event, pricing=None):
             node["tools_started"] += 1
             label = event.get("label") or event.get("tool") or "tool"
             node["open_tools"][event.get("tool_use_id")] = label
-            node["last_label"] = label
-            _record_call(node, event.get("tool"), label, event.get("cmd_len"))
+            if event.get("tool") not in QUIET_TOOLS:    # bookkeeping calls say nothing about the work
+                node["last_label"] = label
+                _record_call(node, event.get("tool"), label, event.get("cmd_len"))
         elif t == "tool_finished":
             node["open_tools"].pop(event.get("tool_use_id"), None)
             if event.get("is_error"):
@@ -342,7 +344,7 @@ def to_state(state, stalled=(), run_ended=False):
         action = None
         if st not in ("done", "error") and n["open_tools"]:
             action = list(n["open_tools"].values())[-1]
-        activity = (action or n["last_label"] or n["description"] or None)
+        activity = ((action if action not in QUIET_TOOLS else None) or n["last_label"] or n["description"] or None)
         activity = activity[:60] if isinstance(activity, str) else None
         start = state["started"] if key == "main" else (n["started_at"] or n["spawned_at"])
         end = n["finished_at"] or (state["last_event"] if key == "main" else n["last_ts"])
