@@ -9,97 +9,138 @@
 <style nonce="__CSP_NONCE__">
 :root {
   color-scheme: light dark;
-  /* Shell (committed deep indigo-ink header) */
-  --shell-bg: #1c2240;
-  --shell-tile: #262e54;
-  --shell-border: #343e6e;
-  --shell-fg: #f8fafc;
-  --shell-muted: #c2ccf2;
-  --shell-code-bg: #141933;
+  /* Static readable RGB spectrum (light mode: deep WCAG-AA hues on white) */
+  --rgb-1: #be123c;
+  --rgb-2: #c2410c;
+  --rgb-3: #a16207;
+  --rgb-4: #047857;
+  --rgb-5: #0369a1;
+  --rgb-6: #1d4ed8;
+  --rgb-7: #6d28d9;
+  --rgb-8: #a21caf;
+  /* Shell (light mode counterpart) */
+  --shell-bg: #ffffff;
+  --shell-tile: #f8fafc;
+  --shell-border: #cbd5e1;
+  --shell-fg: #0f172a;
+  --shell-muted: #475569;
+  --shell-code-bg: #f1f5f9;
   /* Workspace ground & surfaces */
-  --bg: #f4f6fb;
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --surface-subtle: #f8faff;
-  --surface-hover: #eef2fb;
-  --fg: #111827;
-  --muted: #4b5565;
-  --line: #d6dde8;
-  --line-strong: #b8c4d6;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --fg: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --line-strong: #94a3b8;
   --grid-dot: #cbd5e1;
-  --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px rgba(17, 24, 39, 0.04);
-  --shadow-header: 0 2px 10px rgba(15, 23, 42, 0.14);
+  --badge-ink: #ffffff;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --shadow-header: 0 1px 4px rgba(15, 23, 42, 0.08);
   /* Brand & interactive */
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #e8f0fe;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: #e0edff;
   --accent-fg: #ffffff;
-  --focus: #f59e0b;
+  --focus: #b45309;
   --selection-bg: #c7d2fe;
-  --selection-fg: #111827;
-  /* Semantic states (full contrast in light mode) */
-  --queued: #475569;      --queued-bg: #eef2f6;      --queued-border: #cbd5e1;
-  --running: #1d4ed8;     --running-bg: #e0edff;     --running-border: #60a5fa;
-  --done: #047857;        --done-bg: #dcfce7;        --done-border: #4ade80;
-  --error: #be123c;       --error-bg: #ffe4e8;       --error-border: #fb7185;
+  --selection-fg: #0f172a;
+  /* Semantic states */
+  --queued: #475569;      --queued-bg: #eef2f6;      --queued-border: #94a3b8;
+  --running: #1d4ed8;     --running-bg: #e0edff;     --running-border: #3b82f6;
+  --done: #047857;        --done-bg: #dcfce7;        --done-border: #22c55e;
+  --error: #be123c;       --error-bg: #ffe4e8;       --error-border: #f43f5e;
   --stalled: #b45309;     --stalled-bg: #fef3c7;     --stalled-border: #f59e0b;
+  --loop: #9a3412;        --loop-bg: #ffedd5;        --loop-border: #ea580c;
   /* Graph operation spectrum */
-  --edge-parent: #6366f1;
-  --edge-read: #0284c7;   --op-read-bg: #e0f2fe;     --op-read-fg: #0369a1;
-  --edge-edit: #ea580c;   --op-edit-bg: #ffedd5;     --op-edit-fg: #c2410c;
+  --edge-parent: #6d28d9;
+  --edge-read: #0369a1;   --op-read-bg: #e0f2fe;     --op-read-fg: #0369a1;
+  --edge-edit: #c2410c;   --op-edit-bg: #ffedd5;     --op-edit-fg: #c2410c;
   --edge-write: #a21caf;  --op-write-bg: #fae8ff;    --op-write-fg: #86198f;
-  --op-group-bg: #eef2ff; --op-group-fg: #3730a3;    --op-group-border: #a5b4fc;
+  --op-group-bg: #eef2ff; --op-group-fg: #4338ca;    --op-group-border: #818cf8;
   /* Banners */
   --warn-bg: #fef3c7;     --warn-fg: #78350f;        --warn-border: #f59e0b;
-  --info-bg: #e0edff;     --info-fg: #1e3a8a;        --info-border: #60a5fa;
-  --bad-bg: #ffe4e8;      --bad-fg: #881337;         --bad-border: #fb7185;
+  --info-bg: #e0edff;     --info-fg: #1e3a8a;        --info-border: #3b82f6;
+  --bad-bg: #ffe4e8;      --bad-fg: #881337;         --bad-border: #f43f5e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shell-bg: #10162b;
-    --shell-tile: #18213e;
-    --shell-border: #28355e;
-    --shell-fg: #f8fafc;
-    --shell-muted: #b4c2f0;
-    --shell-code-bg: #0b1020;
+    /* Static readable RGB spectrum (void black: >=7:1 contrast on #000000, no glow) */
+    --rgb-1: #ff5c7c;
+    --rgb-2: #ff9f43;
+    --rgb-3: #ffe066;
+    --rgb-4: #4dff91;
+    --rgb-5: #00e5ff;
+    --rgb-6: #6aa6ff;
+    --rgb-7: #c77dff;
+    --rgb-8: #ff66c4;
 
-    --bg: #0c111e;
-    --surface: #141c2f;
-    --surface-subtle: #111829;
-    --surface-hover: #1b2540;
-    --fg: #eef2f8;
+    --shell-bg: #000000;
+    --shell-tile: #050508;
+    --shell-border: #1e1e2c;
+    --shell-fg: #e2e8f0;
+    --shell-muted: #9aa7bd;
+    --shell-code-bg: #030306;
+
+    --bg: #000000;
+    --surface: #050508;
+    --surface-subtle: #000000;
+    --surface-hover: #0e0e16;
+    --fg: #e2e8f0;
     --muted: #9aa7bd;
-    --line: #26324d;
-    --line-strong: #39496d;
-    --grid-dot: #24304a;
-    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.32), 0 8px 20px rgba(0, 0, 0, 0.22);
-    --shadow-header: 0 3px 14px rgba(0, 0, 0, 0.4);
+    --line: #1d1d29;
+    --line-strong: #323248;
+    --grid-dot: #1f1f2f;
+    --badge-ink: #000000;
+    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.72);
+    --shadow-header: 0 2px 12px rgba(0, 0, 0, 0.85);
 
-    --accent: #60a5fa;
-    --accent-hover: #93c5fd;
-    --accent-soft: #172a4f;
-    --accent-fg: #0b1120;
-    --focus: #fbbf24;
-    --selection-bg: #312e81;
-    --selection-fg: #f8fafc;
+    --accent: #00e5ff;
+    --accent-hover: #6aa6ff;
+    --accent-soft: #071926;
+    --accent-fg: #000000;
+    --focus: #ffe066;
+    --selection-bg: #2e1065;
+    --selection-fg: #ffffff;
 
-    --queued: #cbd5e1;      --queued-bg: #1e293b;      --queued-border: #475569;
-    --running: #60a5fa;     --running-bg: #12284c;     --running-border: #3b82f6;
-    --done: #34d399;        --done-bg: #0d3326;        --done-border: #10b981;
-    --error: #fb7185;       --error-bg: #451220;       --error-border: #f43f5e;
-    --stalled: #fbbf24;     --stalled-bg: #3e2809;     --stalled-border: #f59e0b;
+    --queued: #94a3b8;      --queued-bg: #090b12;      --queued-border: #475569;
+    --running: #00e5ff;     --running-bg: #00131a;     --running-border: #00e5ff;
+    --done: #4dff91;        --done-bg: #00170a;        --done-border: #4dff91;
+    --error: #ff5c7c;       --error-bg: #1c040b;       --error-border: #ff5c7c;
+    --stalled: #ffe066;     --stalled-bg: #1a1500;     --stalled-border: #ffe066;
+    --loop: #ff9f43;        --loop-bg: #1c0e00;        --loop-border: #ff9f43;
 
-    --edge-parent: #818cf8;
-    --edge-read: #38bdf8;   --op-read-bg: #0c2c44;     --op-read-fg: #7dd3fc;
-    --edge-edit: #fb923c;   --op-edit-bg: #3f1f0c;     --op-edit-fg: #fdba74;
-    --edge-write: #e879f9;  --op-write-bg: #3b1345;    --op-write-fg: #f0abfc;
-    --op-group-bg: #1e2447; --op-group-fg: #c7d2fe;    --op-group-border: #6366f1;
+    --edge-parent: #c77dff;
+    --edge-read: #00e5ff;   --op-read-bg: #00131a;     --op-read-fg: #00e5ff;
+    --edge-edit: #ff9f43;   --op-edit-bg: #1c0e00;     --op-edit-fg: #ff9f43;
+    --edge-write: #ff66c4;  --op-write-bg: #1c0514;    --op-write-fg: #ff66c4;
+    --op-group-bg: #110820; --op-group-fg: #c77dff;    --op-group-border: #c77dff;
 
-    --warn-bg: #3b2608;     --warn-fg: #fde68a;        --warn-border: #d97706;
-    --info-bg: #13294d;     --info-fg: #bfdbfe;        --info-border: #3b82f6;
-    --bad-bg: #451220;      --bad-fg: #fecdd3;         --bad-border: #f43f5e;
+    --warn-bg: #1a1500;     --warn-fg: #ffe066;        --warn-border: #ffe066;
+    --info-bg: #00131a;     --info-fg: #00e5ff;        --info-border: #00e5ff;
+    --bad-bg: #1c040b;      --bad-fg: #ff5c7c;         --bad-border: #ff5c7c;
   }
 }
+
+/* Static RGB text & graph stroke classes (no glow, no animation) */
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-1,
+button.link.rgb-1, footer.page.rgb-1 { color: var(--rgb-1); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-2,
+button.link.rgb-2, footer.page.rgb-2 { color: var(--rgb-2); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-3,
+button.link.rgb-3, footer.page.rgb-3 { color: var(--rgb-3); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-4,
+button.link.rgb-4, footer.page.rgb-4 { color: var(--rgb-4); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-5,
+button.link.rgb-5, footer.page.rgb-5 { color: var(--rgb-5); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-6,
+button.link.rgb-6, footer.page.rgb-6 { color: var(--rgb-6); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-7,
+button.link.rgb-7, footer.page.rgb-7 { color: var(--rgb-7); }
+:is(body, header.page, .session, .metrics, .panel, table, footer.page) .rgb-8,
+button.link.rgb-8, footer.page.rgb-8 { color: var(--rgb-8); }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -215,27 +256,27 @@ header.page {
   flex: none;
 }
 .conn.live {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.45);
+  background: var(--done-bg);
+  color: var(--done);
+  border-color: var(--done-border);
 }
 .conn.live .conn-dot {
   animation: live-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 .conn.replay {
-  background: rgba(96, 165, 250, 0.18);
-  color: #93c5fd;
-  border-color: rgba(96, 165, 250, 0.45);
+  background: var(--running-bg);
+  color: var(--running);
+  border-color: var(--running-border);
 }
 .conn.disconnected {
-  background: rgba(244, 63, 94, 0.2);
-  color: #fda4af;
-  border-color: rgba(251, 113, 133, 0.5);
+  background: var(--error-bg);
+  color: var(--error);
+  border-color: var(--error-border);
 }
 .conn.connecting {
-  background: rgba(148, 163, 184, 0.18);
-  color: #cbd5e1;
-  border-color: rgba(148, 163, 184, 0.4);
+  background: var(--queued-bg);
+  color: var(--queued);
+  border-color: var(--queued-border);
 }
 @keyframes live-pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
@@ -354,7 +395,7 @@ header.page select {
   font-weight: 600;
 }
 header.page .counts .badge {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: currentColor;
 }
 
 /* ---------- Workspace layout ---------- */
@@ -362,10 +403,13 @@ header.page .counts .badge {
   max-width: 1680px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 23.5rem;
+  grid-template-columns: minmax(0, 1fr) 21rem;
   gap: 1.125rem;
   padding: 1.125rem 1.25rem 1.5rem;
   align-items: start;
+}
+.graph-hero {
+  grid-column: 1 / -1;
 }
 @media (max-width: 1040px) {
   .layout { grid-template-columns: minmax(0, 1fr); padding: 0.9rem; }
@@ -402,13 +446,13 @@ aside.col {
 
 .scroll { overflow: auto; max-width: 100%; }
 .scroll.graph {
-  max-height: 70vh;
-  min-height: 15rem;
+  max-height: 76vh;
+  min-height: 24rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background-color: var(--surface-subtle);
   background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-size: 22px 22px;
 }
 
 /* ---------- Controls ---------- */
@@ -523,7 +567,7 @@ select {
 table { border-collapse: collapse; width: 100%; }
 th, td {
   text-align: left;
-  padding: 0.5rem 0.65rem;
+  padding: 0.45rem 0.42rem;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -546,7 +590,7 @@ td.num, th.num {
   white-space: nowrap;
 }
 .trunc {
-  max-width: 24ch;
+  max-width: 15ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -575,38 +619,56 @@ td.num, th.num {
 }
 
 /* ---------- Interactive Live Signal Graph ---------- */
-#graph { display: block; }
+#graph { display: block; margin: 0 auto; }
 #graph text {
   fill: var(--fg);
   font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif;
   pointer-events: none;
 }
+#graph text.rgb-1 { fill: var(--rgb-1); }
+#graph text.rgb-2 { fill: var(--rgb-2); }
+#graph text.rgb-3 { fill: var(--rgb-3); }
+#graph text.rgb-4 { fill: var(--rgb-4); }
+#graph text.rgb-5 { fill: var(--rgb-5); }
+#graph text.rgb-6 { fill: var(--rgb-6); }
+#graph text.rgb-7 { fill: var(--rgb-7); }
+#graph text.rgb-8 { fill: var(--rgb-8); }
 #graph .node-title { font-weight: 700; font-size: 13px; }
 #graph .node-sub { fill: var(--muted); font-size: 11px; }
 #graph .node-meta { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 #graph .pill-text { font-size: 10.5px; font-weight: 700; }
 #graph .err-pill-text { fill: var(--error); font-size: 10px; font-weight: 700; }
+#graph .node-act { fill: var(--fg); font-size: 11px; pointer-events: auto; }
+#graph .loop-pill-text { fill: var(--loop); font-size: 10px; font-weight: 700; }
 #graph .fn text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
-#graph .fn .op-badge-text { font-family: system-ui, -apple-system, sans-serif; font-size: 9.5px; font-weight: 700; }
+#graph .fn .op-badge-text { font-family: system-ui, -apple-system, sans-serif; font-size: 9.5px; font-weight: 700; fill: var(--badge-ink); }
 #graph .fn .shared-text { font-family: system-ui, -apple-system, sans-serif; font-size: 9.5px; font-weight: 700; fill: var(--op-group-fg); }
 
 #graph .edge {
   fill: none;
   stroke-width: 2;
-  opacity: 0.68;
+  opacity: 0.78;
   transition: opacity 160ms ease, stroke-width 160ms ease;
 }
-#graph .edge.parent { stroke: var(--edge-parent); stroke-width: 2.4; opacity: 0.85; }
+#graph .edge.parent { stroke: var(--edge-parent); stroke-width: 2.4; opacity: 0.9; }
 #graph .edge.read   { stroke: var(--edge-read);   stroke-dasharray: 6 4; stroke-width: 1.9; }
 #graph .edge.edit   { stroke: var(--edge-edit);   stroke-width: 2.5; }
 #graph .edge.write  { stroke: var(--edge-write);  stroke-dasharray: 2.5 4.5; stroke-width: 2.6; stroke-linecap: round; }
+#graph .edge.rgb-s1, #graph .edge-flow.rgb-s1 { stroke: var(--rgb-1); }
+#graph .edge.rgb-s2, #graph .edge-flow.rgb-s2 { stroke: var(--rgb-2); }
+#graph .edge.rgb-s3, #graph .edge-flow.rgb-s3 { stroke: var(--rgb-3); }
+#graph .edge.rgb-s4, #graph .edge-flow.rgb-s4 { stroke: var(--rgb-4); }
+#graph .edge.rgb-s5, #graph .edge-flow.rgb-s5 { stroke: var(--rgb-5); }
+#graph .edge.rgb-s6, #graph .edge-flow.rgb-s6 { stroke: var(--rgb-6); }
+#graph .edge.rgb-s7, #graph .edge-flow.rgb-s7 { stroke: var(--rgb-7); }
+#graph .edge.rgb-s8, #graph .edge-flow.rgb-s8 { stroke: var(--rgb-8); }
 
 #graph .edge-flow {
   fill: none;
   stroke-width: 2.4;
   stroke-dasharray: 6 10;
   stroke-linecap: round;
-  opacity: 0.9;
+  opacity: 0.92;
   pointer-events: none;
   animation: flow-dash 1.3s linear infinite;
 }
@@ -624,6 +686,14 @@ td.num, th.num {
 #graph .port.read   { fill: var(--edge-read); }
 #graph .port.edit   { fill: var(--edge-edit); }
 #graph .port.write  { fill: var(--edge-write); }
+#graph .port.rgb-p1 { fill: var(--rgb-1); }
+#graph .port.rgb-p2 { fill: var(--rgb-2); }
+#graph .port.rgb-p3 { fill: var(--rgb-3); }
+#graph .port.rgb-p4 { fill: var(--rgb-4); }
+#graph .port.rgb-p5 { fill: var(--rgb-5); }
+#graph .port.rgb-p6 { fill: var(--rgb-6); }
+#graph .port.rgb-p7 { fill: var(--rgb-7); }
+#graph .port.rgb-p8 { fill: var(--rgb-8); }
 
 #graph .node {
   cursor: pointer;
@@ -640,17 +710,26 @@ td.num, th.num {
 #graph .node.st-error   .box { fill: var(--error-bg);   stroke: var(--error); stroke-width: 3; }
 #graph .node.st-stalled .box { fill: var(--stalled-bg); stroke: var(--stalled); stroke-width: 3; stroke-dasharray: 7 3; }
 
+/* looping: dotted warning stroke (static, no animation) plus a "looping" tab on the box edge */
+#graph .node.is-looping .box { stroke: var(--loop-border); stroke-width: 2.5; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+#graph .loop-pill-bg { fill: var(--loop-bg); stroke: var(--loop-border); stroke-width: 1.25; }
+
 #graph .node.st-queued  .pill-bg { fill: var(--surface); stroke: var(--queued-border); }
 #graph .node.st-running .pill-bg { fill: var(--surface); stroke: var(--running-border); }
 #graph .node.st-done    .pill-bg { fill: var(--surface); stroke: var(--done-border); }
 #graph .node.st-error   .pill-bg { fill: var(--surface); stroke: var(--error-border); }
 #graph .node.st-stalled .pill-bg { fill: var(--surface); stroke: var(--stalled-border); }
 
-#graph .node.st-queued  .pill-text, #graph .node.st-queued  .st-ico { fill: var(--queued);  stroke: var(--queued); }
-#graph .node.st-running .pill-text, #graph .node.st-running .st-ico { fill: var(--running); stroke: var(--running); }
-#graph .node.st-done    .pill-text, #graph .node.st-done    .st-ico { fill: var(--done);    stroke: var(--done); }
-#graph .node.st-error   .pill-text, #graph .node.st-error   .st-ico { fill: var(--error);   stroke: var(--error); }
-#graph .node.st-stalled .pill-text, #graph .node.st-stalled .st-ico { fill: var(--stalled); stroke: var(--stalled); }
+#graph .node.st-queued  .pill-text { fill: var(--queued); }
+#graph .node.st-running .pill-text { fill: var(--running); }
+#graph .node.st-done    .pill-text { fill: var(--done); }
+#graph .node.st-error   .pill-text { fill: var(--error); }
+#graph .node.st-stalled .pill-text { fill: var(--stalled); }
+#graph .node.st-queued  .st-ico { fill: none; stroke: var(--queued); }
+#graph .node.st-running .st-ico { fill: none; stroke: var(--running); }
+#graph .node.st-done    .st-ico { fill: none; stroke: var(--done); }
+#graph .node.st-error   .st-ico { fill: none; stroke: var(--error); }
+#graph .node.st-stalled .st-ico { fill: none; stroke: var(--stalled); }
 #graph .st-ico { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #graph .st-ico-fill { stroke: none; }
 #graph .node.st-running .st-ico-fill { fill: var(--running); }
@@ -686,7 +765,7 @@ td.num, th.num {
 #graph .fn.edit  .op-badge-bg { fill: var(--edge-edit); }
 #graph .fn.write .op-badge-bg { fill: var(--edge-write); }
 #graph .fn.group .op-badge-bg { fill: var(--edge-parent); }
-#graph .fn .op-badge-text { fill: #ffffff; }
+#graph .fn .op-badge-text { fill: var(--badge-ink); }
 #graph .fn .shared-bg { fill: var(--surface); stroke: var(--op-group-border); stroke-width: 1; }
 
 /* Interactive hover / selection spotlight */
@@ -823,9 +902,8 @@ footer.page {
   .layout { padding: 0.7rem; gap: 0.85rem; }
   .card { padding: 0.7rem 0.8rem; }
   .card-head { margin-bottom: 0.5rem; gap: 0.35rem 0.6rem; }
-  .legend { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 0.15rem; gap: 0.5rem; }
-  .legend li { flex: none; }
-  .scroll.graph { min-height: 10rem; }
+  .legend { flex-wrap: wrap; max-width: 100%; gap: 0.3rem 0.6rem; }
+  .scroll.graph { min-height: 15rem; }
 }
 </style>
 </head>
@@ -836,11 +914,11 @@ footer.page {
     <div class="top">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2" y="2" width="20" height="20" rx="5" fill="#2c3769" stroke="#818cf8" stroke-width="1.5"/>
-          <circle cx="8" cy="12" r="2.4" fill="#60a5fa"/>
-          <circle cx="16.5" cy="7.5" r="2" fill="#34d399"/>
-          <circle cx="16.5" cy="16.5" r="2" fill="#fb923c"/>
-          <path d="M10.2 11.1L14.7 8.4M10.2 12.9L14.7 15.6" stroke="#c7d2fe" stroke-width="1.6" stroke-linecap="round"/>
+          <rect x="2" y="2" width="20" height="20" rx="5" fill="#050508" stroke="#c77dff" stroke-width="1.5"/>
+          <circle cx="12" cy="7.5" r="2.4" fill="#00e5ff"/>
+          <circle cx="7.5" cy="16.5" r="2" fill="#4dff91"/>
+          <circle cx="16.5" cy="16.5" r="2" fill="#ff9f43"/>
+          <path d="M11 9.7L8.4 14.7M13 9.7L15.6 14.7" stroke="#ff66c4" stroke-width="1.6" stroke-linecap="round"/>
         </svg>
         <h1>Agent Team</h1>
       </div>
@@ -869,22 +947,22 @@ footer.page {
 </header>
 
 <main class="layout">
-  <div class="col">
-    <section id="graph-section" class="card" aria-labelledby="graph-h">
-      <div class="card-head">
-        <h2 id="graph-h" tabindex="-1">Live graph</h2>
-        <ul id="legend" class="legend" aria-label="Legend"></ul>
-      </div>
-      <div class="scroll graph" tabindex="0" role="region" aria-label="Agent and file graph, scrollable">
-        <svg id="graph" xmlns="http://www.w3.org/2000/svg" width="10" height="10" role="group"
-             aria-label="Agents and the files they touched. Agent nodes can be opened with Enter or Space."></svg>
-      </div>
-      <div class="graph-foot">
-        <p id="graph-note" class="sub"></p>
-        <span class="sub">Hover or select a node to trace its connections</span>
-      </div>
-    </section>
+  <section id="graph-section" class="card graph-hero" aria-labelledby="graph-h">
+    <div class="card-head">
+      <h2 id="graph-h" tabindex="-1">Live graph</h2>
+      <ul id="legend" class="legend" aria-label="Legend"></ul>
+    </div>
+    <div class="scroll graph" tabindex="0" role="region" aria-label="Agent and file graph, scrollable">
+      <svg id="graph" xmlns="http://www.w3.org/2000/svg" width="10" height="10" role="group"
+           aria-label="Agents and the files they touched. Agent nodes can be opened with Enter or Space."></svg>
+    </div>
+    <div class="graph-foot">
+      <p id="graph-note" class="sub"></p>
+      <span class="sub">Hover or select a node to trace its connections</span>
+    </div>
+  </section>
 
+  <div class="col">
     <section class="card" aria-labelledby="agents-h">
       <div class="card-head">
         <h2 id="agents-h" tabindex="-1">Agents</h2>
@@ -951,6 +1029,26 @@ var confirmId = null;
 var runKey = '';
 var sigs = {};
 var pulsed = new Set();
+var graphCentered = false;
+var rgbCache = Object.create(null);
+var rgbLast = 0;
+
+function rgbIdx(key) {
+  if (!rgbCache[key]) {
+    var n = 1 + Math.floor(Math.random() * 8);
+    if (n === rgbLast) n = (n % 8) + 1;
+    rgbLast = n;
+    rgbCache[key] = n;
+  }
+  return rgbCache[key];
+}
+function rgbCls(key) { return 'rgb-' + rgbIdx(key); }
+function paintStaticRgb() {
+  var els = document.querySelectorAll('h1, h2, .session .k, .session code, .metrics dt, .metrics dd > span:first-child, .metrics dd small, #agents thead th, .graph-foot .sub, #foot, #runs-msg, .empty');
+  for (var i = 0; i < els.length; i++) {
+    els[i].classList.add(rgbCls('static:' + i));
+  }
+}
 
 /* ---------- DOM helpers (text only; nothing is parsed as markup) ---------- */
 function $(id) { return document.getElementById(id); }
@@ -1033,6 +1131,20 @@ function str(v) { return v === null || v === undefined ? '' : String(v); }
 function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
 function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
 function arr(v) { return Array.isArray(v) ? v : []; }
+/* graph-node extras; older saved runs may lack turns/activity/loop, so each helper falls back and never throws */
+function nodeTurns(a) {
+  a = obj(a);
+  var t = typeof a.turns === 'number' && isFinite(a.turns) ? a.turns : (typeof a.messages === 'number' && isFinite(a.messages) ? a.messages : -1);
+  return t < 0 ? -1 : Math.floor(t);
+}
+function nodeActivity(a) {
+  a = obj(a);
+  return str(a.activity).trim() || str(a.current_action).trim() || str(a.description).trim();
+}
+function nodeLoop(a) {
+  var l = obj(obj(a).loop), c = num(l.count);
+  return { looping: l.looping === true, count: c > 0 ? Math.floor(c) : 0, reason: str(l.reason).trim() };
+}
 function fmtInt(n) { return num(n).toLocaleString('en-US'); }
 function fmtCost(c) {
   if (c === null || c === undefined || typeof c !== 'number' || !isFinite(c)) return 'unknown';
@@ -1204,6 +1316,7 @@ function apply(raw) {
   if (key !== runKey) {
     runKey = key;
     pulsed.clear();
+    graphCentered = false;
     sigs = {};
     showAllFiles = false;
     hoveredKey = null;
@@ -1341,8 +1454,8 @@ function renderAgents(snap) {
       var tools = obj(a.tools), tok = obj(a.tokens);
       var terr = num(tools.errors);
       var nameWrap = h('div', null, [
-        h('div', null, h('button', { type: 'button', class: 'link', 'data-key': 'open:' + a.id, 'aria-label': 'Open details for ' + agentName(a), text: agentName(a) })),
-        a.agent_type && a.agent_type !== agentName(a) ? h('div', { class: 'sub', text: str(a.agent_type) }) : null
+        h('div', null, h('button', { type: 'button', class: 'link ' + rgbCls('ag-name:' + a.id), 'data-key': 'open:' + a.id, 'aria-label': 'Open details for ' + agentName(a), text: agentName(a) })),
+        a.agent_type && a.agent_type !== agentName(a) ? h('div', { class: 'sub ' + rgbCls('ag-type:' + a.id), text: str(a.agent_type) }) : null
       ]);
       nameWrap.style.paddingLeft = (Math.min(num(a.depth), 6) * 14) + 'px';
       nameWrap.firstChild.firstChild.addEventListener('click', function (ev) { selectAgent(a.id, 'open:' + a.id); ev.stopPropagation(); });
@@ -1350,13 +1463,13 @@ function renderAgents(snap) {
       var tr = h('tr', { class: a.id === selected ? 'sel' : '' }, [
         h('td', null, badge(a.status)),
         name,
-        h('td', null, h('div', { class: 'trunc', title: str(a.description), text: str(a.description) })),
-        h('td', null, h('div', { class: 'trunc', title: str(a.model), text: str(a.model) || '-' })),
-        h('td', null, h('div', { class: 'trunc', title: str(a.current_action), text: str(a.current_action) || '-' })),
-        h('td', { class: 'num' + (terr > 0 ? ' errcell' : ''), title: terr + ' of ' + num(tools.started) + ' tool calls failed', text: terr }),
-        h('td', { class: 'num', title: tokTitle(tok), text: fmtInt(tok.total) }),
-        h('td', { class: 'num', text: fmtCost(a.cost_usd) }),
-        h('td', { class: 'num', text: fmtDur(a.elapsed_s) })
+        h('td', null, h('div', { class: 'trunc ' + rgbCls('ag-desc:' + a.id), title: str(a.description), text: str(a.description) })),
+        h('td', null, h('div', { class: 'trunc ' + rgbCls('ag-mod:' + a.id), title: str(a.model), text: str(a.model) || '-' })),
+        h('td', null, h('div', { class: 'trunc ' + rgbCls('ag-act:' + a.id), title: str(a.current_action), text: str(a.current_action) || '-' })),
+        h('td', { class: 'num' + (terr > 0 ? ' errcell' : ' ' + rgbCls('ag-err:' + a.id)), title: terr + ' of ' + num(tools.started) + ' tool calls failed', text: terr }),
+        h('td', { class: 'num ' + rgbCls('ag-tok:' + a.id), title: tokTitle(tok), text: fmtInt(tok.total) }),
+        h('td', { class: 'num ' + rgbCls('ag-cost:' + a.id), text: fmtCost(a.cost_usd) }),
+        h('td', { class: 'num ' + rgbCls('ag-dur:' + a.id), text: fmtDur(a.elapsed_s) })
       ]);
       body.appendChild(tr);
     });
@@ -1442,54 +1555,126 @@ function renderGraph(snap) {
   agents.forEach(function (a) { byId.set(a.id, a); });
   var nodes = snap.graph.nodes.length ? snap.graph.nodes.filter(function (n) { return n && n.id !== undefined; }).map(function (n) {
     var a = byId.get(str(n.id));
-    return { id: str(n.id), label: a ? agentName(a) : str(n.label) || str(n.id), status: stateOf(a ? a.status : n.status), depth: num(a ? a.depth : n.depth), a: a };
-  }) : agents.map(function (a) { return { id: a.id, label: agentName(a), status: stateOf(a.status), depth: num(a.depth), a: a }; });
+    return { id: str(n.id), label: a ? agentName(a) : str(n.label) || str(n.id), status: stateOf(a ? a.status : n.status), depth: num(a ? a.depth : n.depth), a: a, src: a || n };
+  }) : agents.map(function (a) { return { id: a.id, label: agentName(a), status: stateOf(a.status), depth: num(a.depth), a: a, src: a }; });
   var edges = snap.graph.edges.length ? snap.graph.edges.map(function (e) { return [str(obj(e).from), str(obj(e).to)]; })
     : agents.filter(function (a) { return a.parent; }).map(function (a) { return [str(a.parent), a.id]; });
 
   var fileData = buildFileNodes(snap.files);
-  var sig = [nodes.map(function (n) { return [n.id, n.label, n.status, n.depth, n.a ? n.a.model : '', n.a ? num(obj(n.a.tools).errors) : 0, n.a ? fmtDur(n.a.elapsed_s) : '', n.id === selected]; }), edges,
+  var sig = [nodes.map(function (n) { return [n.id, n.label, n.status, n.depth, n.a ? n.a.model : '', n.a ? num(obj(n.a.tools).errors) : 0, n.a ? fmtDur(n.a.elapsed_s) : '', nodeTurns(n.src), nodeActivity(n.src), nodeLoop(n.src), n.id === selected]; }), edges,
     fileData.list.map(function (f) { return [f.key, f.r, f.e, f.w, f.count, Array.from(f.agents)]; })];
   var host = $('graph');
   if (!changed('graph', sig)) return;
 
-  // layout: columns by depth, rows by depth-first order
+  // top-down hierarchical tree layout: lead at top, sub-agents branching downward, files in bottom rows
   var ids = new Set(nodes.map(function (n) { return n.id; }));
   var kids = new Map(), hasParent = new Set();
   edges.forEach(function (e) {
-    if (!ids.has(e[0]) || !ids.has(e[1])) return;
+    if (!ids.has(e[0]) || !ids.has(e[1]) || e[0] === e[1]) return;
     if (!kids.has(e[0])) kids.set(e[0], []);
-    kids.get(e[0]).push(e[1]);
+    if (kids.get(e[0]).indexOf(e[1]) < 0) kids.get(e[0]).push(e[1]);
     hasParent.add(e[1]);
   });
-  var order = [], seen = new Set();
-  function visit(id) {
-    if (seen.has(id)) return;
-    seen.add(id);
-    order.push(id);
-    (kids.get(id) || []).forEach(visit);
-  }
-  nodes.forEach(function (n) { if (!hasParent.has(n.id)) visit(n.id); });
-  nodes.forEach(function (n) { visit(n.id); });
   var nodeById = new Map();
   nodes.forEach(function (n) { nodeById.set(n.id, n); });
-  var depths = Array.from(new Set(nodes.map(function (n) { return n.depth; }))).sort(function (a, b) { return a - b; });
-  var NW = 198, NH = 68, COLW = 224, ROWH = 82, PAD = 16, FW = 198, FH = 26, FROWH = 34;
+
+  var NW = 218, NH = 90, HGAP = 24, VGAP = 66, PAD = 22, FW = 196, FH = 28, FHGAP = 16, FVGAP = 14;
+  var roots = [];
+  nodes.forEach(function (n) { if (!hasParent.has(n.id)) roots.push(n.id); });
+
+  var treeKids = new Map(), visited = new Set();
+  function buildTree(id) {
+    visited.add(id);
+    var ch = [];
+    (kids.get(id) || []).forEach(function (cid) {
+      if (!visited.has(cid)) {
+        ch.push(cid);
+        buildTree(cid);
+      }
+    });
+    treeKids.set(id, ch);
+  }
+  roots.forEach(function (id) { if (!visited.has(id)) buildTree(id); });
+  nodes.forEach(function (n) { if (!visited.has(n.id)) { roots.push(n.id); buildTree(n.id); } });
+
+  var subW = new Map();
+  function measure(id) {
+    var ch = treeKids.get(id) || [];
+    if (!ch.length) { subW.set(id, NW); return NW; }
+    var sum = 0;
+    ch.forEach(function (cid, idx) {
+      if (idx > 0) sum += HGAP;
+      sum += measure(cid);
+    });
+    var w = Math.max(NW, sum);
+    subW.set(id, w);
+    return w;
+  }
+  var totalTreeW = 0;
+  roots.forEach(function (id, idx) {
+    if (idx > 0) totalTreeW += HGAP * 1.5;
+    totalTreeW += measure(id);
+  });
+
   var pos = new Map();
-  order.forEach(function (id, i) {
-    var n = nodeById.get(id);
-    pos.set(id, { x: PAD + depths.indexOf(n.depth) * COLW, y: PAD + i * ROWH, row: i });
+  var maxAgentBottom = PAD;
+  function place(id, leftX, level) {
+    var w = subW.get(id) || NW;
+    var x = leftX + (w - NW) / 2;
+    var y = PAD + level * (NH + VGAP);
+    pos.set(id, { x: x, y: y, level: level });
+    if (y + NH > maxAgentBottom) maxAgentBottom = y + NH;
+    var ch = treeKids.get(id) || [];
+    if (!ch.length) return;
+    var childrenW = 0;
+    ch.forEach(function (cid, idx) {
+      if (idx > 0) childrenW += HGAP;
+      childrenW += subW.get(cid) || NW;
+    });
+    var cx = leftX + (w - childrenW) / 2;
+    ch.forEach(function (cid) {
+      var cw = subW.get(cid) || NW;
+      place(cid, cx, level + 1);
+      cx += cw + HGAP;
+    });
+  }
+  var curX = PAD;
+  roots.forEach(function (id) {
+    place(id, curX, 0);
+    curX += (subW.get(id) || NW) + HGAP * 1.5;
   });
-  var fileX = PAD + depths.length * COLW + 14;
+
+  // arrange file nodes in horizontal rows beneath the agent tree, ordered by average agent x
   fileData.list.forEach(function (f) {
-    var rows = Array.from(f.agents).filter(function (a) { return pos.has(a); }).map(function (a) { return pos.get(a).row; });
-    f.minRow = rows.length ? Math.min.apply(null, rows) : 1e9;
+    var xs = Array.from(f.agents).filter(function (a) { return pos.has(a); }).map(function (a) { return pos.get(a).x + NW / 2; });
+    f.avgX = xs.length ? xs.reduce(function (s, v) { return s + v; }, 0) / xs.length : 1e9;
   });
-  fileData.list.sort(function (a, b) { return a.minRow - b.minRow || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
-  fileData.list.forEach(function (f, i) { f.x = fileX; f.y = PAD + i * FROWH; });
-  var width = fileX + (fileData.list.length ? FW + PAD : 0) + (fileData.list.length ? 0 : PAD);
-  var height = Math.max(order.length * ROWH, fileData.list.length * FROWH) + PAD * 2;
-  if (!nodes.length) { width = 10; height = 10; }
+  fileData.list.sort(function (a, b) { return a.avgX - b.avgX || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
+
+  var filesPerRow = fileData.list.length ? Math.max(3, Math.min(6, Math.max(Math.ceil(totalTreeW / (FW + FHGAP)), Math.ceil(Math.sqrt(fileData.list.length * 2))))) : 0;
+  var fileRows = filesPerRow ? Math.ceil(fileData.list.length / filesPerRow) : 0;
+  var maxFileRowCount = Math.min(fileData.list.length, filesPerRow);
+  var totalFilesW = maxFileRowCount ? maxFileRowCount * FW + (maxFileRowCount - 1) * FHGAP : 0;
+  var contentW = Math.max(totalTreeW, totalFilesW);
+  var width = contentW + PAD * 2;
+
+  if (totalFilesW > totalTreeW && nodes.length) {
+    var shiftX = (totalFilesW - totalTreeW) / 2;
+    pos.forEach(function (p) { p.x += shiftX; });
+  }
+
+  var fileStartY = nodes.length ? maxAgentBottom + VGAP : PAD;
+  for (var r = 0; r < fileRows; r++) {
+    var slice = fileData.list.slice(r * filesPerRow, (r + 1) * filesPerRow);
+    var rowW = slice.length * FW + (slice.length - 1) * FHGAP;
+    var rowStartX = PAD + (contentW - rowW) / 2;
+    slice.forEach(function (f, idx) {
+      f.x = rowStartX + idx * (FW + FHGAP);
+      f.y = fileStartY + r * (FH + FVGAP);
+    });
+  }
+  var height = fileRows ? fileStartY + fileRows * FH + (fileRows - 1) * FVGAP + PAD : maxAgentBottom + PAD;
+  if (!nodes.length && !fileData.list.length) { width = 10; height = 10; }
 
   keepFocus(host, function () {
     clear(host);
@@ -1499,31 +1684,34 @@ function renderGraph(snap) {
 
     var defs = sv('defs');
     var filt = sv('filter', { id: 'node-shadow', x: '-8%', y: '-8%', width: '116%', height: '124%' }, [
-      sv('feDropShadow', { dx: '0', dy: '2', stdDeviation: '2.5', 'flood-color': '#0f172a', 'flood-opacity': '0.12' })
+      sv('feDropShadow', { dx: '0', dy: '2', stdDeviation: '2', 'flood-color': '#000000', 'flood-opacity': '0.18' })
     ]);
     defs.appendChild(filt);
+    defs.appendChild(sv('clipPath', { id: 'node-text-clip' }, [sv('rect', { x: 0, y: 0, width: NW - 8, height: NH })]));
     host.appendChild(defs);
 
     var eg = sv('g', { class: 'edges' }), ng = sv('g', { class: 'nodes' });
     host.appendChild(eg);
     host.appendChild(ng);
 
-    function curve(x1, y1, x2, y2) {
-      var dx = Math.max(28, Math.min(92, (x2 - x1) * 0.48));
-      return 'M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2;
+    function vcurve(x1, y1, x2, y2) {
+      var dy = Math.max(24, Math.min(86, Math.abs(y2 - y1) * 0.5));
+      return 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (y1 + dy) + ' ' + x2 + ' ' + (y2 - dy) + ' ' + x2 + ' ' + y2;
     }
 
     edges.forEach(function (e) {
       var a = pos.get(e[0]), b = pos.get(e[1]);
       if (!a || !b) return;
-      var d = curve(a.x + NW, a.y + NH / 2, b.x, b.y + NH / 2);
+      var x1 = a.x + NW / 2, y1 = a.y + NH, x2 = b.x + NW / 2, y2 = b.y;
+      var d = vcurve(x1, y1, x2, y2);
       var child = nodeById.get(e[1]);
-      eg.appendChild(sv('path', { class: 'edge parent', d: d, 'data-from': e[0], 'data-to': e[1] }));
+      var cIdx = rgbIdx('edge:' + e[0] + '->' + e[1]);
+      eg.appendChild(sv('path', { class: 'edge parent rgb-s' + cIdx, d: d, 'data-from': e[0], 'data-to': e[1] }));
       if (child && child.status === 'running') {
-        eg.appendChild(sv('path', { class: 'edge-flow parent', d: d, 'data-from': e[0], 'data-to': e[1] }));
+        eg.appendChild(sv('path', { class: 'edge-flow parent rgb-s' + cIdx, d: d, 'data-from': e[0], 'data-to': e[1] }));
       }
-      eg.appendChild(sv('circle', { class: 'port parent', cx: a.x + NW, cy: a.y + NH / 2, r: 3.5 }));
-      eg.appendChild(sv('circle', { class: 'port parent', cx: b.x, cy: b.y + NH / 2, r: 3.5 }));
+      eg.appendChild(sv('circle', { class: 'port parent rgb-p' + cIdx, cx: x1, cy: y1, r: 3.5 }));
+      eg.appendChild(sv('circle', { class: 'port parent rgb-p' + cIdx, cx: x2, cy: y2, r: 3.5 }));
     });
 
     fileData.list.forEach(function (f) {
@@ -1532,12 +1720,13 @@ function renderGraph(snap) {
         var a = pos.get(aid);
         if (!a) return;
         var ag = nodeById.get(aid);
-        var d = curve(a.x + NW, a.y + NH / 2, f.x, f.y + FH / 2);
+        var x1 = a.x + NW / 2, y1 = a.y + NH, x2 = f.x + FW / 2, y2 = f.y;
+        var d = vcurve(x1, y1, x2, y2);
         eg.appendChild(sv('path', { class: 'edge ' + op, d: d, 'data-from': aid, 'data-to': f.key }));
         if (ag && ag.status === 'running') {
           eg.appendChild(sv('path', { class: 'edge-flow ' + op, d: d, 'data-from': aid, 'data-to': f.key }));
         }
-        eg.appendChild(sv('circle', { class: 'port ' + op, cx: f.x, cy: f.y + FH / 2, r: 3 }));
+        eg.appendChild(sv('circle', { class: 'port ' + op, cx: x2, cy: y2, r: 3 }));
       });
     });
 
@@ -1546,15 +1735,24 @@ function renderGraph(snap) {
       var terr = num(obj(a.tools).errors);
       var isErr = n.status === 'error', first = isErr && !pulsed.has(n.id);
       if (isErr) pulsed.add(n.id);
-      var label = 'Agent ' + n.label + ', state ' + n.status + (terr ? ', ' + terr + ' tool errors' : '') + '. Press Enter for details.';
+      var turns = nodeTurns(n.src), act = nodeActivity(n.src), lp = nodeLoop(n.src);
+      var turnsTxt = turns < 0 ? '' : turns + (turns === 1 ? ' turn' : ' turns');
+      var loopTxt = lp.looping ? 'looping' + (lp.count > 0 ? ' \u00d7' + lp.count : '') : '';
+      var label = 'Agent ' + n.label + ', state ' + n.status + (turnsTxt ? ', ' + turnsTxt : '') + (act ? ', ' + act : '') +
+        (loopTxt ? ', ' + loopTxt + (lp.reason ? ' (' + lp.reason + ')' : '') : '') + (terr ? ', ' + terr + ' tool errors' : '') + '. Press Enter for details.';
       var pillW = n.status === 'running' || n.status === 'stalled' ? 76 : n.status === 'queued' ? 70 : 62;
       var pillX = NW - pillW - 10;
       var metaBits = [];
       if (a.elapsed_s !== undefined && a.elapsed_s !== null) metaBits.push(fmtDur(a.elapsed_s));
-      if (terr > 0) metaBits.push(terr + ' err');
+      if (turnsTxt) metaBits.push(turnsTxt);
+      var metaKids = [];
+      if (metaBits.length) metaKids.push(metaBits.join('  \u00b7  '));
+      if (terr > 0) metaKids.push(sv('tspan', { class: 'err-pill-text', text: (metaKids.length ? '  \u00b7  ' : '') + terr + ' err' }));
+      var loopW = 0;
+      if (lp.looping) loopW = Math.ceil(('\u21bb ' + loopTxt).length * 6.1 + 16);
 
       var g = sv('g', {
-        class: 'node st-' + n.status + (n.id === selected ? ' selected' : ''),
+        class: 'node st-' + n.status + (lp.looping ? ' is-looping' : '') + (n.id === selected ? ' selected' : ''),
         transform: 'translate(' + p.x + ' ' + p.y + ')',
         tabindex: '0',
         role: 'button',
@@ -1565,13 +1763,22 @@ function renderGraph(snap) {
         sv('title', { text: label + (a.description ? ' ' + str(a.description) : '') }),
         sv('rect', { class: 'selring', x: -5, y: -5, width: NW + 10, height: NH + 10, rx: 12 }),
         sv('rect', { class: 'box' + (first ? ' pulse' : ''), width: NW, height: NH, rx: 8, filter: 'url(#node-shadow)' }),
-        sv('text', { class: 'node-title', x: 10, y: 23, text: trunc(n.label, 15) }),
-        sv('rect', { class: 'pill-bg', x: pillX, y: 9, width: pillW, height: 20, rx: 10 }),
-        graphStateIcon(n.status, pillX + 6, 13),
-        sv('text', { class: 'pill-text', x: pillX + 21, y: 23, text: n.status }),
-        sv('text', { class: 'node-sub', x: 10, y: 42, text: trunc(a.model || a.agent_type || '', 26) }),
-        sv('text', { class: terr > 0 ? 'err-pill-text' : 'node-meta', x: 10, y: 57, text: metaBits.join('  ·  ') || trunc(a.current_action || '', 26) })
+        sv('text', { class: 'node-title ' + rgbCls('g-title:' + n.id), x: 10, y: 24, text: trunc(n.label, 16) }),
+        sv('rect', { class: 'pill-bg', x: pillX, y: 10, width: pillW, height: 20, rx: 10 }),
+        graphStateIcon(n.status, pillX + 6, 14),
+        sv('text', { class: 'pill-text', x: pillX + 21, y: 24, text: n.status }),
+        sv('text', { class: 'node-sub ' + rgbCls('g-sub:' + n.id), x: 10, y: 44, text: trunc(a.model || a.agent_type || '', 26) }),
+        sv('text', { class: 'node-meta ' + rgbCls('g-meta:' + n.id), x: 10, y: 60 }, metaKids),
+        act ? sv('text', { class: 'node-act', x: 10, y: 78, 'clip-path': 'url(#node-text-clip)', text: trunc(act, 34) }, [sv('title', { text: act })]) : null
       ]);
+      if (lp.looping) {
+        var tip = lp.reason ? loopTxt + ': ' + lp.reason : loopTxt;
+        g.appendChild(sv('g', { class: 'loop-tag' }, [
+          sv('title', { text: tip }),
+          sv('rect', { class: 'loop-pill-bg', x: 10, y: -9, width: loopW, height: 18, rx: 9 }),
+          sv('text', { class: 'loop-pill-text', x: 10 + loopW / 2, y: 3.5, 'text-anchor': 'middle', text: '\u21bb ' + loopTxt })
+        ]));
+      }
       g.addEventListener('click', function () { selectAgent(n.id, n.id); });
       g.addEventListener('mouseenter', function () { hoveredKey = n.id; applyGraphSpotlight(host, hoveredKey); });
       g.addEventListener('mouseleave', function () { hoveredKey = null; applyGraphSpotlight(host, selected); });
@@ -1596,13 +1803,13 @@ function renderGraph(snap) {
       }, [
         sv('title', { text: ttl }),
         sv('rect', { class: 'fbox', width: FW, height: FH, rx: 6 }),
-        sv('rect', { class: 'op-badge-bg', x: 5, y: 4, width: badgeW, height: 18, rx: 4 }),
-        sv('text', { class: 'op-badge-text', x: 5 + badgeW / 2, y: 16.5, 'text-anchor': 'middle', text: opShort(op, f.group, f.count) }),
-        sv('text', { x: textX, y: 16.5, text: tail(f.label, maxChars) })
+        sv('rect', { class: 'op-badge-bg', x: 5, y: 5, width: badgeW, height: 18, rx: 4 }),
+        sv('text', { class: 'op-badge-text', x: 5 + badgeW / 2, y: 17.5, 'text-anchor': 'middle', text: opShort(op, f.group, f.count) }),
+        sv('text', { class: rgbCls('g-file:' + f.key), x: textX, y: 17.5, text: tail(f.label, maxChars) })
       ]);
       if (shared) {
-        fg.appendChild(sv('rect', { class: 'shared-bg', x: FW - 28, y: 4, width: 23, height: 18, rx: 9 }));
-        fg.appendChild(sv('text', { class: 'shared-text', x: FW - 16.5, y: 16, 'text-anchor': 'middle', text: f.agents.size + 'x' }));
+        fg.appendChild(sv('rect', { class: 'shared-bg', x: FW - 28, y: 5, width: 23, height: 18, rx: 9 }));
+        fg.appendChild(sv('text', { class: 'shared-text', x: FW - 16.5, y: 17, 'text-anchor': 'middle', text: f.agents.size + 'x' }));
       }
       fg.addEventListener('mouseenter', function () { hoveredKey = f.key; applyGraphSpotlight(host, hoveredKey); });
       fg.addEventListener('mouseleave', function () { hoveredKey = null; applyGraphSpotlight(host, selected); });
@@ -1611,6 +1818,14 @@ function renderGraph(snap) {
 
     applyGraphSpotlight(host, hoveredKey || selected);
   });
+
+  if (!graphCentered && nodes.length && host.parentElement) {
+    var scroller = host.parentElement;
+    if (scroller.scrollWidth > scroller.clientWidth) {
+      scroller.scrollLeft = Math.max(0, Math.floor((scroller.scrollWidth - scroller.clientWidth) / 2));
+    }
+    graphCentered = true;
+  }
 
   var note = $('graph-note');
   if (!nodes.length) note.textContent = 'No agents yet.';
@@ -1632,7 +1847,7 @@ function buildLegend() {
     return s;
   }
   [['parent', 'spawned'], ['read', 'read'], ['edit', 'edit'], ['write', 'write']].forEach(function (x) {
-    box.appendChild(h('li', null, [swatch(x[0]), x[1]]));
+    box.appendChild(h('li', { class: rgbCls('leg:' + x[0]) }, [swatch(x[0]), x[1]]));
   });
   STATES.forEach(function (s) { box.appendChild(h('li', null, badge(s))); });
 }
@@ -1655,7 +1870,7 @@ function renderPanel(snap) {
   keepFocus(body, function () {
     clear(body);
     if (!a) {
-      body.appendChild(h('p', { class: 'empty', text: selected ? 'The selected agent is not part of this run.' : 'Select an agent in the graph or table.' }));
+      body.appendChild(h('p', { class: 'empty ' + rgbCls('p-empty:none'), text: selected ? 'The selected agent is not part of this run.' : 'Select an agent in the graph or table.' }));
       return;
     }
     var tools = obj(a.tools), tok = obj(a.tokens), terr = num(tools.errors);
@@ -1672,28 +1887,31 @@ function renderPanel(snap) {
       ['Cost (estimate)', fmtCost(a.cost_usd)]
     ];
     var dl = h('dl');
-    rows.forEach(function (r) { dl.appendChild(h('dt', { text: r[0] })); dl.appendChild(h('dd', null, r[1])); });
+    rows.forEach(function (r) {
+      dl.appendChild(h('dt', { class: rgbCls('p-dt:' + r[0]), text: r[0] }));
+      dl.appendChild(h('dd', typeof r[1] === 'string' ? { class: rgbCls('p-dd:' + a.id + ':' + r[0]) } : null, r[1]));
+    });
     var closeBtn = h('button', { type: 'button', 'data-key': 'close', text: 'Close details' });
     closeBtn.addEventListener('click', closePanel);
     body.appendChild(h('div', { class: 'panel-actions' }, closeBtn));
     body.appendChild(dl);
 
-    body.appendChild(h('h3', { text: 'Errors' }));
+    body.appendChild(h('h3', { class: rgbCls('p-h3:err'), text: 'Errors' }));
     if (terr > 0 || a.status === 'error') {
       var errText = (terr > 0 ? terr + ' of ' + fmtInt(tools.started) + ' tool call(s) returned an error. ' : '') +
         (a.status === 'error' ? 'The agent ended in the error state. ' : '') + 'The dashboard does not store tool output, so the error text is not shown.';
       body.appendChild(h('p', { class: 'errbox', text: errText }));
     } else {
-      body.appendChild(h('p', { class: 'empty', text: 'No errors.' }));
+      body.appendChild(h('p', { class: 'empty ' + rgbCls('p-empty:err'), text: 'No errors.' }));
     }
 
-    body.appendChild(h('h3', { text: 'Files touched (' + files.length + ')' }));
-    if (!files.length) body.appendChild(h('p', { class: 'empty', text: 'None.' }));
+    body.appendChild(h('h3', { class: rgbCls('p-h3:files'), text: 'Files touched (' + files.length + ')' }));
+    if (!files.length) body.appendChild(h('p', { class: 'empty ' + rgbCls('p-empty:files'), text: 'None.' }));
     else {
       var shown = showAllFiles ? files : files.slice(0, FILE_LIST_CAP);
       var ul = h('ul', { class: 'filelist', tabindex: '0', 'aria-label': 'Files touched by ' + agentName(a) });
       shown.forEach(function (f) {
-        ul.appendChild(h('li', null, [h('span', { class: 'mono', text: f.path }), opsBadges(f)]));
+        ul.appendChild(h('li', null, [h('span', { class: 'mono ' + rgbCls('p-file:' + f.path), text: f.path }), opsBadges(f)]));
       });
       body.appendChild(ul);
       if (!showAllFiles && files.length > FILE_LIST_CAP) {
@@ -1716,12 +1934,12 @@ function renderRuns() {
       var id = r.run_id, isLive = !!r.live, viewing = mode === 'replay' && replayId === id;
       var li = h('li', { 'aria-current': viewing ? 'true' : null }, [
         h('div', { class: 'run-head' }, [
-          h('strong', { text: fmtTime(r.started) }),
+          h('strong', { class: rgbCls('run-t:' + id), text: fmtTime(r.started) }),
           isLive ? badge('running', 'live') : null,
           r.partial ? badge('stalled', 'partial') : null
         ]),
-        h('div', { class: 'sub', text: num(r.agents) + ' agents, ' + fmtInt(r.tokens && typeof r.tokens === 'object' ? r.tokens.total : r.tokens) + ' tokens, ' + fmtCost(r.cost_usd) + ' (est.), ' + num(r.errors) + ' errors' }),
-        h('div', { class: 'sub mono', text: id })
+        h('div', { class: 'sub ' + rgbCls('run-s:' + id), text: num(r.agents) + ' agents, ' + fmtInt(r.tokens && typeof r.tokens === 'object' ? r.tokens.total : r.tokens) + ' tokens, ' + fmtCost(r.cost_usd) + ' (est.), ' + num(r.errors) + ' errors' }),
+        h('div', { class: 'sub mono ' + rgbCls('run-id:' + id), text: id })
       ]);
       var acts = h('div', { class: 'acts' });
       if (confirmId === id) {
@@ -1756,6 +1974,7 @@ function renderRuns() {
 $('back-live').addEventListener('click', function () { setConn('connecting'); startLive(); });
 $('pick').addEventListener('change', function (ev) { postBind(ev.target.value); });
 buildLegend();
+paintStaticRgb();
 setInterval(renderTimer, 1000);
 setInterval(refreshRuns, 10000);
 refreshRuns();

@@ -206,8 +206,162 @@ class BasicFixture(Base):
         self.assertEqual(set(agent(self.snap, "main")), {
             "id", "agent_id", "parent", "depth", "name", "agent_type", "description", "model", "status",
             "current_action", "spawned_at", "started_at", "finished_at", "last_ts", "elapsed_s",
-            "messages", "tools", "tokens", "cost_usd", "files"})
+            "messages", "turns", "activity", "loop", "tools", "tokens", "cost_usd", "files"})
         json.dumps(self.snap)   # must be JSON-serialisable
+
+
+def _ts(i, ev):
+    return dict(ev, ts=ts(i))
+
+
+def _calls(spec, agent="main"):
+    """Events for a list of (label, cmd_len, is_error) tool calls of one agent."""
+    out = []
+    for i, (label, cl, err) in enumerate(spec):
+        tid = "%s-t%d" % (agent, i)
+        tool = label.split(":")[0]
+        started = {"type": "tool_started", "agent": agent, "tool_use_id": tid, "tool": tool, "label": label}
+        if cl is not None:
+            started["cmd_len"] = cl
+        out += [_ts(i * 2 + 1, started), _ts(i * 2 + 2, {"type": "tool_finished", "agent": agent,
+                                                          "tool_use_id": tid, "is_error": err})]
+    return out
+
+
+IDLE = {"type": "agent_started", "agent": "main", "ts": ts(1)}
+
+
+def _snap_agent(events, key="main"):
+    return agent(col.to_state(col.state_from_events(events)), key)
+
+
+class TurnsActivityLoop(unittest.TestCase):
+    def test_turns_counts_non_advisor_messages(self):
+        base = {"type": "usage", "agent": "main", "model": OPUS, "input": 1, "output": 1, "cache_read": 0,
+                "cache_write_5m": 0, "cache_write_1h": 0}
+        evs = [_ts(1, dict(base, msg_id="a")), _ts(2, dict(base, msg_id="b")),
+               _ts(3, dict(base, msg_id="c", advisor=True))]
+        snap = col.to_state(col.state_from_events(evs))
+        a = agent(snap, "main")
+        self.assertEqual((a["turns"], a["messages"]), (2, 2))
+        self.assertEqual(snap["graph"]["nodes"][0]["turns"], 2)
+        self.assertEqual(_snap_agent([IDLE])["turns"], 0)
+
+    def test_activity_open_tool_then_last_tool_then_description(self):
+        spawn = _ts(1, {"type": "agent_spawned", "agent": "sub", "parent": "main", "depth": 1,
+                        "description": "D" * 80})
+        a = _snap_agent([spawn], "sub")
+        self.assertEqual(a["activity"], "D" * 60)                    # no tool yet: description, cut at 60
+        self.assertIsNone(_snap_agent([IDLE])["activity"])               # main, nothing known
+        s1 = _ts(2, {"type": "tool_started", "agent": "sub", "tool_use_id": "t1", "tool": "Read",
+                     "label": "Read: a.py"})
+        self.assertEqual(_snap_agent([spawn, s1], "sub")["activity"], "Read: a.py")
+        self.assertEqual(_snap_agent([spawn, s1], "sub")["current_action"], "Read: a.py")
+        f1 = _ts(3, {"type": "tool_finished", "agent": "sub", "tool_use_id": "t1", "is_error": False})
+        a = _snap_agent([spawn, s1, f1], "sub")                       # finished: last label stays
+        self.assertEqual((a["activity"], a["current_action"]), ("Read: a.py", None))
+        s2 = _ts(4, {"type": "tool_started", "agent": "sub", "tool_use_id": "t2", "tool": "Bash",
+                     "label": "Bash: ls", "cmd_len": 4})
+        self.assertEqual(_snap_agent([spawn, s1, f1, s2], "sub")["activity"], "Bash: ls")
+        done = _ts(5, {"type": "agent_finished", "agent": "sub", "status": "done"})
+        self.assertEqual(_snap_agent([spawn, s1, f1, s2, done], "sub")["activity"], "Bash: ls")
+        a = _snap_agent([spawn, done], "sub")                         # done, never ran a tool
+        self.assertEqual(a["activity"], "D" * 60)
+
+    def test_activity_is_capped_and_graph_nodes_carry_fields(self):
+        evs = _calls([("Read: " + "x" * 60, None, False)])
+        snap = col.to_state(col.state_from_events(evs))
+        self.assertEqual(len(agent(snap, "main")["activity"]), 60)
+        node = snap["graph"]["nodes"][0]
+        for k in ("turns", "activity", "loop"):
+            self.assertEqual(node[k], agent(snap, "main")[k])
+        json.dumps(snap)
+
+    def test_no_loop_without_calls(self):
+        self.assertEqual(_snap_agent([IDLE])["loop"],
+                         {"looping": False, "count": 0, "reason": None})
+
+    def test_loop_three_in_a_row(self):
+        calls = [("Read: a.py", None, False), ("Bash: pytest", 12, False)] * 2
+        self.assertFalse(_snap_agent(_calls(calls))["loop"]["looping"])
+        calls = [("Read: b.py", None, False)] + [("Bash: pytest", 12, False)] * 3
+        loop = _snap_agent(_calls(calls))["loop"]
+        self.assertEqual(loop, {"looping": True, "count": 3, "reason": "Bash: pytest \u00d73 in a row"})
+        calls = [("Bash: pytest", 12, False)] * 2          # 2 repeats are not enough
+        self.assertEqual(_snap_agent(_calls(calls))["loop"], {"looping": False, "count": 2, "reason": None})
+
+    def test_loop_four_of_last_six(self):
+        pt = ("Bash: pytest", 12, False)
+        calls = [pt, ("Read: a.py", None, False), pt, ("Read: b.py", None, False), pt, pt]
+        loop = _snap_agent(_calls(calls))["loop"]
+        self.assertEqual(loop, {"looping": True, "count": 4, "reason": "Bash: pytest \u00d74 in last 6 calls"})
+        calls = [pt, ("Read: a.py", None, False), pt, ("Read: b.py", None, False), pt,
+                 ("Read: c.py", None, False)]                    # only 3 of 6
+        self.assertFalse(_snap_agent(_calls(calls))["loop"]["looping"])
+
+    def test_varied_calls_do_not_loop(self):
+        calls = [("Bash: git", n, False) for n in (10, 11, 12, 13, 14, 15)]      # same word, other commands
+        calls += [("Read: f%d.py" % n, None, False) for n in range(6)]
+        loop = _snap_agent(_calls(calls))["loop"]
+        self.assertEqual(loop, {"looping": False, "count": 1, "reason": None})
+
+    def test_bare_labels_cannot_loop_but_errors_can(self):
+        calls = [("Grep", None, False)] * 5                     # no way to tell the patterns apart
+        self.assertEqual(_snap_agent(_calls(calls))["loop"], {"looping": False, "count": 0, "reason": None})
+        calls = [("Grep", None, True), ("Glob", None, True), ("WebFetch", None, True)]
+        self.assertEqual(_snap_agent(_calls(calls))["loop"],
+                         {"looping": True, "count": 3, "reason": "3 failed tool calls in a row"})
+
+    def test_loop_by_consecutive_errors_resets_on_success(self):
+        e = [("Bash: make", n, True) for n in (5, 6, 7)]
+        self.assertTrue(_snap_agent(_calls(e))["loop"]["looping"])
+        self.assertFalse(_snap_agent(_calls(e[:2]))["loop"]["looping"])
+        self.assertFalse(_snap_agent(_calls(e[:2] + [("Bash: ok", 3, False)] + e[:1]))["loop"]["looping"])
+
+    def test_same_tool_other_file_is_another_call(self):
+        evs = []
+        for i, p in enumerate(("a/x.py", "b/x.py", "c/x.py")):
+            evs.append(_ts(i * 2 + 1, {"type": "tool_started", "agent": "main", "tool_use_id": "t%d" % i,
+                                       "tool": "Edit", "label": "Edit: x.py"}))
+            evs.append(_ts(i * 2 + 1, {"type": "file_touched", "agent": "main", "path": p, "op": "edit"}))
+        self.assertFalse(_snap_agent(evs)["loop"]["looping"])
+        same = [dict(e, path="a/x.py") if e["type"] == "file_touched" else e for e in evs]
+        self.assertTrue(_snap_agent(same)["loop"]["looping"])
+
+    def test_not_looping_once_done_or_error(self):
+        calls = _calls([("Bash: pytest", 12, False)] * 4)
+        self.assertTrue(_snap_agent(calls)["loop"]["looping"])
+        for status in ("done", "error"):
+            fin = _ts(99, {"type": "agent_finished", "agent": "main", "status": status})
+            loop = _snap_agent(calls + [fin])["loop"]
+            self.assertEqual(loop, {"looping": False, "count": 4, "reason": None})
+
+    def test_history_is_bounded(self):
+        st = col.state_from_events(_calls([("Read: f%d.py" % n, None, False) for n in range(40)]))
+        self.assertLessEqual(len(st["agents"]["main"]["recent"]), col.LOOP_KEEP)
+
+
+class LoopReplay(Base):
+    def test_replay_from_saved_events_matches_live(self):
+        cmds = ["pytest -x tests/ --secret=hunter2"] * 4 + ["ls"]
+        self.s.add(asst(1, "m1", [tool_use("b%d" % i, "Bash", {"command": c}) for i, c in enumerate(cmds)],
+                        usage(5, 5)))
+        events = self.coll().poll()
+        live = col.to_state(self.c.state)["agents"][0]
+        self.assertEqual(live["turns"], 1)
+        self.assertEqual(live["activity"], "Bash: ls")
+        self.assertTrue(live["loop"]["looping"])               # last call differs, but 4 of last 5 match
+        self.assertEqual(live["loop"]["count"], 4)
+        self.assertEqual(live["loop"]["reason"], "Bash: pytest \u00d74 in last 5 calls")
+        spec = importlib.util.spec_from_file_location("store", os.path.join(HERE, os.pardir, "store.py"))
+        store = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(store)
+        saved = [store.redact_event(json.loads(json.dumps(e))) for e in events]   # what events.jsonl holds
+        for evs in (events, saved):
+            replay = col.to_state(col.state_from_events(evs))["agents"][0]
+            for k in ("turns", "activity", "loop"):
+                self.assertEqual(replay[k], live[k], k)
+        self.assertNotIn("hunter2", json.dumps(col.to_state(self.c.state)))
 
 
 class Reading(Base):
