@@ -115,6 +115,9 @@ def compute_cost(pricing, model, tokens):
 
 # ------------------------------------------------------------------------------- state and fold
 
+LOOP_KEEP = 8   # tool signatures kept per agent for loop detection
+QUIET_TOOLS = ("SubagentHandback",)   # never shown as last activity, never counted for loops
+
 def new_state(session_id=None):
     return {
         "session_id": session_id, "started": None, "last_event": None,
@@ -131,7 +134,7 @@ def _new_agent(key, parent, depth):
             "status": "queued", "spawned_at": None, "started_at": None, "finished_at": None,
             "last_ts": None, "messages": 0, "tools_started": 0, "tools_errors": 0,
             "open_tools": {}, "tokens": dict.fromkeys(TOKEN_KEYS, 0), "cost": 0.0, "priced_msgs": 0,
-            "files": set()}
+            "files": set(), "recent": [], "last_label": None, "err_streak": 0}
 
 
 def _ensure(state, key, ev):
@@ -204,11 +207,18 @@ def fold(state, event, pricing=None):
             node["started_at"] = ts          # first timestamped activity of the agent
         if t == "tool_started":
             node["tools_started"] += 1
-            node["open_tools"][event.get("tool_use_id")] = event.get("label") or event.get("tool") or "tool"
+            label = event.get("label") or event.get("tool") or "tool"
+            node["open_tools"][event.get("tool_use_id")] = label
+            if event.get("tool") not in QUIET_TOOLS:    # bookkeeping calls say nothing about the work
+                node["last_label"] = label
+                _record_call(node, event.get("tool"), label, event.get("cmd_len"))
         elif t == "tool_finished":
             node["open_tools"].pop(event.get("tool_use_id"), None)
             if event.get("is_error"):
                 node["tools_errors"] += 1
+                node["err_streak"] += 1
+            else:
+                node["err_streak"] = 0
         elif t == "file_touched":
             path, op = event.get("path"), event.get("op")
             if isinstance(path, str) and path:
@@ -216,9 +226,54 @@ def fold(state, event, pricing=None):
                 f[{"read": "reads", "write": "writes"}.get(op, "edits")] += 1
                 f["agents"].add(key)
                 node["files"].add(path)
+                last = node["recent"][-1] if node["recent"] else None
+                if last and last["sig"] is not None and not last["path"]:
+                    last["path"] = True
+                    last["sig"] += (path,)       # same tool + same label on another file is another call
         elif t == "usage":
             _fold_usage(state, node, event, pricing)
     return state
+
+
+def _record_call(node, tool, label, cmd_len):
+    """Remember the signature of a tool call (bounded). Labels hold no arguments, so a bare label
+    (``Grep``, ``WebFetch``) cannot tell two calls apart: its signature is None and never repeats."""
+    cl = cmd_len if isinstance(cmd_len, int) and not isinstance(cmd_len, bool) else 0
+    sig = (tool, label, cl) if (label != tool or cl) else None
+    node["recent"].append({"sig": sig, "label": label, "path": False})
+    del node["recent"][:-LOOP_KEEP]
+
+
+def _loop(node, active):
+    """Loop verdict from the last LOOP_KEEP tool calls: same signature 3 times in a row, or 4 of the
+    last 6, or 3+ failed tool results in a row. Never looping once the agent is done or errored."""
+    sigs = [(e["sig"], e["label"]) for e in node["recent"]]
+    run, label = 0, None
+    if sigs and sigs[-1][0] is not None:
+        label = sigs[-1][1]
+        for sg, _ in reversed(sigs):
+            if sg != sigs[-1][0]:
+                break
+            run += 1
+    win = sigs[-6:]
+    top, top_label = 0, None
+    for sg, lb in win:
+        if sg is not None:
+            c = sum(1 for x, _ in win if x == sg)
+            if c > top:
+                top, top_label = c, lb
+    count = max(top, run)
+    reason = None
+    if run >= 3:
+        reason = "%s \u00d7%d in a row" % (label, run)
+    elif top >= 4:
+        reason = "%s \u00d7%d in last %d calls" % (top_label, top, len(win))
+    elif node["err_streak"] >= 3:
+        reason = "%d failed tool calls in a row" % node["err_streak"]
+        count = max(count, node["err_streak"])
+    if not active or reason is None:
+        return {"looping": False, "count": count, "reason": None}
+    return {"looping": True, "count": count, "reason": reason}
 
 
 def _fold_usage(state, node, ev, pricing):
@@ -289,6 +344,8 @@ def to_state(state, stalled=(), run_ended=False):
         action = None
         if st not in ("done", "error") and n["open_tools"]:
             action = list(n["open_tools"].values())[-1]
+        activity = ((action if action not in QUIET_TOOLS else None) or n["last_label"] or n["description"] or None)
+        activity = activity[:60] if isinstance(activity, str) else None
         start = state["started"] if key == "main" else (n["started_at"] or n["spawned_at"])
         end = n["finished_at"] or (state["last_event"] if key == "main" else n["last_ts"])
         tok = dict(n["tokens"])
@@ -305,12 +362,14 @@ def to_state(state, stalled=(), run_ended=False):
             "model": n["model"] or n["model_alias"], "status": st, "current_action": action,
             "spawned_at": n["spawned_at"], "started_at": n["started_at"], "finished_at": n["finished_at"],
             "last_ts": n["last_ts"], "elapsed_s": _elapsed(start, end), "messages": n["messages"],
+            "turns": n["messages"], "activity": activity, "loop": _loop(n, st not in ("done", "error")),
             "tools": {"started": n["tools_started"], "errors": n["tools_errors"], "open": len(n["open_tools"])},
             "tokens": tok, "cost_usd": n["cost"] if n["priced_msgs"] else None, "files": len(n["files"])})
     totals["total"] = sum(totals[k] for k in TOKEN_KEYS)
     ids = {a["id"] for a in agents}
     nodes = [{"id": a["id"], "label": a["name"] or (a["description"] or "")[:40] or a["agent_type"] or a["id"],
-              "status": a["status"], "depth": a["depth"]} for a in agents]
+              "status": a["status"], "depth": a["depth"], "turns": a["turns"], "activity": a["activity"],
+              "loop": dict(a["loop"])} for a in agents]
     edges = [{"from": a["parent"], "to": a["id"]} for a in agents if a["parent"] in ids]
     files = [{"path": p, "reads": f["reads"], "edits": f["edits"], "writes": f["writes"],
               "agents": sorted(f["agents"])} for p, f in sorted(state["files"].items())]
