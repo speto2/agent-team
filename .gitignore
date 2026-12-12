@@ -1,6 +1,7 @@
 # Planning docs stay local
 PLAN.md
 docs/
+untitled.md
 
 # eval cache (tests/eval/run-evals.py)
 tests/eval/.cache/

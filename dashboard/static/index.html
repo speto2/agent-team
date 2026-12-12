@@ -278,6 +278,24 @@ header.page {
   color: var(--queued);
   border-color: var(--queued-border);
 }
+.conn.stopped {
+  background: var(--queued-bg);
+  color: var(--queued);
+  border-color: var(--queued-border);
+}
+.top-actions {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.stop-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
 @keyframes live-pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(1.35); opacity: 0.55; }
@@ -925,6 +943,15 @@ footer.page {
       <p id="conn" class="conn connecting" role="status" aria-live="polite"><span class="conn-dot" aria-hidden="true"></span><span id="conn-label">connecting</span></p>
       <button id="back-live" type="button" class="primary" hidden>Back to live</button>
       <span id="saving" class="sub" hidden>saving run</span>
+      <div class="top-actions">
+        <button id="stop-dash" type="button" class="danger" title="Stop the dashboard server only (does not affect running agents)" aria-label="Stop dashboard server only">Stop dashboard</button>
+        <span id="stop-confirm" class="stop-confirm" hidden>
+          <span class="sub">Stop dashboard only? (agents keep running)</span>
+          <button id="stop-yes" type="button" class="danger">Yes, stop</button>
+          <button id="stop-no" type="button">Cancel</button>
+        </span>
+        <span id="stop-msg" class="sub" role="status" aria-live="polite"></span>
+      </div>
     </div>
     <p class="session">
       <span><span class="k">Session</span> <code id="sess-id">-</code></span>
@@ -1018,6 +1045,9 @@ var mode = 'live';           // 'live' | 'replay'
 var replayId = null;
 var liveGen = 0;
 var liveTimer = null;
+var timerInterval = null;
+var runsInterval = null;
+var stopped = false;
 var conn = 'connecting';
 var lastSnap = null;
 var lastRuns = [];
@@ -1218,25 +1248,27 @@ function setConn(state) {
   conn = state;
   var el = $('conn');
   var lbl = $('conn-label');
-  var text = state === 'live' ? 'live' : state === 'replay' ? 'replay' : state === 'disconnected' ? 'disconnected, retrying' : 'connecting';
+  var text = state === 'live' ? 'live' : state === 'replay' ? 'replay' : state === 'stopped' ? 'stopped' : state === 'disconnected' ? 'disconnected, retrying' : 'connecting';
   if (lbl.textContent !== text) lbl.textContent = text;
   el.className = 'conn ' + state;
 }
 
 function pollLive(gen) {
+  if (stopped) return;
   fetchJSON('/state').then(function (j) {
-    if (gen !== liveGen || mode !== 'live') return;
+    if (stopped || gen !== liveGen || mode !== 'live') return;
     setConn('live');
     apply(j);
   }).catch(function () {
-    if (gen !== liveGen || mode !== 'live') return;
+    if (stopped || gen !== liveGen || mode !== 'live') return;
     setConn('disconnected');
   }).then(function () {
-    if (gen !== liveGen || mode !== 'live') return;
+    if (stopped || gen !== liveGen || mode !== 'live') return;
     liveTimer = setTimeout(function () { pollLive(gen); }, document.hidden ? 5000 : 1000);
   });
 }
 function startLive() {
+  if (stopped) return;
   mode = 'live';
   replayId = null;
   liveGen++;
@@ -1246,30 +1278,34 @@ function startLive() {
   renderRuns();
 }
 function startReplay(id) {
+  if (stopped) return;
   liveGen++;
   if (liveTimer) clearTimeout(liveTimer);
   mode = 'replay';
   replayId = id;
   $('runs-msg').textContent = 'Loading run...';
   fetchJSON('/runs/' + encodeURIComponent(id)).then(function (j) {
-    if (mode !== 'replay' || replayId !== id) return;
+    if (stopped || mode !== 'replay' || replayId !== id) return;
     $('runs-msg').textContent = '';
     $('back-live').hidden = false;
     setConn('replay');
     apply(j);
     renderRuns();
   }).catch(function (e) {
-    if (mode !== 'replay' || replayId !== id) return;
+    if (stopped || mode !== 'replay' || replayId !== id) return;
     $('runs-msg').textContent = e && e.status === 404 ? 'That run no longer exists.' : 'Could not load that run.';
     startLive();
     refreshRuns();
   });
 }
 function refreshRuns() {
+  if (stopped) return Promise.resolve();
   return fetchJSON('/runs').then(function (j) {
+    if (stopped) return;
     lastRuns = arr(obj(j).runs).filter(function (r) { return r && typeof r === 'object' && typeof r.run_id === 'string'; });
     renderRuns();
   }).catch(function () {
+    if (stopped) return;
     $('runs-msg').textContent = 'Run list unavailable.';
   });
 }
@@ -1307,6 +1343,47 @@ function postBind(sessionId) {
       if (mode === 'live') { liveGen++; if (liveTimer) clearTimeout(liveTimer); pollLive(liveGen); }
     }
   }).catch(function () { msg.textContent = 'Switch failed: server unreachable.'; });
+}
+function stopDashboard() {
+  var msg = $('stop-msg');
+  var yesBtn = $('stop-yes');
+  var noBtn = $('stop-no');
+  yesBtn.disabled = true;
+  noBtn.disabled = true;
+  msg.textContent = 'Stopping dashboard...';
+  fetchStatus('/stop', {
+    method: 'POST',
+    headers: { 'X-Dash-Token': TOKEN }
+  }).then(function (r) {
+    if (r.status === 200) {
+      stopped = true;
+      liveGen++;
+      if (liveTimer) clearTimeout(liveTimer);
+      if (timerInterval) clearInterval(timerInterval);
+      if (runsInterval) clearInterval(runsInterval);
+      setConn('stopped');
+      $('stop-confirm').hidden = true;
+      $('stop-dash').hidden = true;
+      $('back-live').hidden = true;
+      $('pick').disabled = true;
+      msg.textContent = 'Dashboard stopped.';
+      var bb = $('banners');
+      clear(bb);
+      bb.appendChild(h('p', { class: 'banner info', text: 'Dashboard server stopped. Any running agents are unaffected. You can close this tab or restart the dashboard later.' }));
+    } else if (r.status === 403) {
+      yesBtn.disabled = false;
+      noBtn.disabled = false;
+      msg.textContent = 'Stop refused (403). Reload the page to get a fresh token.';
+    } else {
+      yesBtn.disabled = false;
+      noBtn.disabled = false;
+      msg.textContent = 'Stop failed (HTTP ' + r.status + ').';
+    }
+  }).catch(function () {
+    yesBtn.disabled = false;
+    noBtn.disabled = false;
+    msg.textContent = 'Stop failed: server unreachable.';
+  });
 }
 
 /* ---------- apply a snapshot ---------- */
@@ -1973,10 +2050,23 @@ function renderRuns() {
 /* ---------- wiring ---------- */
 $('back-live').addEventListener('click', function () { setConn('connecting'); startLive(); });
 $('pick').addEventListener('change', function (ev) { postBind(ev.target.value); });
+$('stop-dash').addEventListener('click', function () {
+  $('stop-msg').textContent = '';
+  $('stop-dash').hidden = true;
+  $('stop-confirm').hidden = false;
+  $('stop-no').focus();
+});
+$('stop-no').addEventListener('click', function () {
+  $('stop-confirm').hidden = true;
+  $('stop-dash').hidden = false;
+  $('stop-msg').textContent = '';
+  $('stop-dash').focus();
+});
+$('stop-yes').addEventListener('click', stopDashboard);
 buildLegend();
 paintStaticRgb();
-setInterval(renderTimer, 1000);
-setInterval(refreshRuns, 10000);
+timerInterval = setInterval(renderTimer, 1000);
+runsInterval = setInterval(refreshRuns, 10000);
 refreshRuns();
 startLive();
 })();

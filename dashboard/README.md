@@ -17,7 +17,8 @@ shell command (on `agy`, `run_command` with `BypassSandbox: true`, because `serv
 `127.0.0.1:8765`, writes to `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard`, and detaches)
 that finds `dashboard/` next to the installed skill, starts the server detached, waits
 at most about 2 seconds for `/health`, and prints exactly one line: the URL, or
-`dashboard unavailable: <reason>`. Open the URL yourself; nothing opens a browser.
+`dashboard unavailable: <reason>`. The launch command passes `--open`, so on success the URL also
+opens in the system browser (`xdg-open`, `open` or `gio`); if none exists or it fails, open the URL yourself.
 
 ```
 http://127.0.0.1:8765/
@@ -40,6 +41,12 @@ http://127.0.0.1:8765/
 
 ## Stop
 
+Click **Stop dashboard** in the web page header (and confirm) to shut down the dashboard server from
+the browser; it calls `POST /stop` and only stops the dashboard process, leaving any running agents
+unaffected.
+
+From the terminal:
+
 ```
 python3 dashboard/server.py --stop
 ```
@@ -61,7 +68,7 @@ the run is unaffected, so launch it again.
 | Saved size kept | 200 MB | `--max-mb N` |
 | Saving | on | `--no-save` |
 
-Other flags: `--host claude|agy`, `--session ID`, `--transcript PATH`, `--cwd D`, `--launch`, `--stop`. If the port is
+Other flags: `--host claude|agy`, `--session ID`, `--transcript PATH`, `--cwd D`, `--launch`, `--open` (with `--launch`: open the URL in the system browser), `--stop`. If the port is
 held by another program the launch line says so. The skill's launch command passes no `--port`, so
 to change the port set `AGENT_TEAM_DASHBOARD_PORT` in the environment the host runs in, or start
 the server yourself first with `--launch --port N`.
