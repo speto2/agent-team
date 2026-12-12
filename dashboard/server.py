@@ -20,6 +20,7 @@ collector.py, saves redacted events through store.py, and serves one HTML page p
     GET  /runs/<id>   replay snapshot of a saved run
     DELETE /runs/<id> needs X-Dash-Token; 409 for the live run, 404 if missing
     POST /bind        needs X-Dash-Token; body {"session_id": "..."}; switches the live binding
+    POST /stop        needs X-Dash-Token; shuts down the dashboard server only (leaves agents untouched)
 
 Logging goes to <state>/server.log only (capped at about 1 MB), never to the terminal.
 """
@@ -642,10 +643,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(403, "bad Host header")
         path = urlsplit(self.path).path
         m = RUN_RE.match(path)
-        known = path in ("/", "/health", "/state", "/runs", "/bind") or m
+        known = path in ("/", "/health", "/state", "/runs", "/bind", "/stop") or m
         if not known:
             return self._error(404, "not found")
-        allowed = {"/": "GET", "/health": "GET", "/state": "GET", "/runs": "GET", "/bind": "POST"}.get(path)
+        allowed = {"/": "GET", "/health": "GET", "/state": "GET", "/runs": "GET", "/bind": "POST", "/stop": "POST"}.get(path)
         if m:
             allowed = ("GET", "DELETE")
         if method not in (allowed if isinstance(allowed, tuple) else (allowed,)):
@@ -664,6 +665,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"runs": app.store.list_runs()})
             if path == "/bind":
                 return self._bind(app)
+            if path == "/stop":
+                return self._stop(app)
             run_id = m.group(1)
             if method == "DELETE":
                 app.store.delete(run_id)
@@ -691,6 +694,14 @@ class Handler(BaseHTTPRequestHandler):
         with app.lock:
             run_id = app.writer.run_id if app.writer else None
         self._json(200, {"bound": sid, "transcript": path, "changed": changed, "run_id": run_id})
+
+    def _stop(self, app):
+        self._json(200, {"stopping": True})
+        try:
+            self.wfile.flush()
+        except OSError:
+            pass
+        app.request_shutdown("requested via /stop")
 
     def do_GET(self):
         self._dispatch("GET")
@@ -957,6 +968,22 @@ def _launch(opts, port, state_dir, wait):
         time.sleep(0.05)
 
 
+def open_browser(url):
+    """Open ``url`` in the system browser. Silent, detached, never raises. True if an opener started."""
+    try:
+        import shutil
+        for opener in ("xdg-open", "open", "gio"):
+            exe = shutil.which(opener)
+            if exe:
+                cmd = [exe, "open", url] if opener == "gio" else [exe, url]
+                subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _ionice(pid):
     try:
         import shutil
@@ -978,6 +1005,8 @@ def parse_args(argv=None):
     ap.add_argument("--stop", action="store_true", help="stop the running dashboard server")
     ap.add_argument("--launch", action="store_true",
                     help="start detached, wait up to 2 s on /health, print exactly one line")
+    ap.add_argument("--open", action="store_true",
+                    help="with --launch: open the dashboard URL in the system browser (needs a URL line)")
     ap.add_argument("--state-dir", help="state dir (default $AGENT_TEAM_DASHBOARD_STATE or XDG state)")
     ap.add_argument("--projects-dir", help="transcript root (default ~/.claude/projects)")
     ap.add_argument("--cwd", help="project dir used to guess the newest transcript (default: current dir)")
@@ -1081,7 +1110,10 @@ def main(argv=None):
         return 0 if ok else 1
     port = resolve_port(opts)
     if opts.launch:
-        print(launch(opts, port, state_dir))
+        line = launch(opts, port, state_dir)
+        print(line)
+        if opts.open and line.startswith("http://"):
+            open_browser(line.split(" ", 1)[0])
         return 0
     return serve(opts, port, state_dir)
 

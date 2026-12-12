@@ -386,7 +386,7 @@ class TestHostCheck(Base):
                      "0.0.0.0:%d" % self.port):
             for method, path in (("GET", "/"), ("GET", "/health"), ("GET", "/state"), ("GET", "/runs"),
                                  ("GET", "/runs/20260101-000000-aaaaaa"), ("DELETE", "/runs/20260101-000000-aaaaaa"),
-                                 ("POST", "/bind"), ("GET", "/nope")):
+                                 ("POST", "/bind"), ("POST", "/stop"), ("GET", "/nope")):
                 status, _, data = self.req(method, path, host=host, headers=self.token())
                 self.assertEqual(status, 403, (host, method, path))
                 self.assertIn("error", json.loads(data))
@@ -468,7 +468,7 @@ class TestHeadersAndRouting(Base):
 
     def test_wrong_method_is_405_json(self):
         for method, path in (("PUT", "/state"), ("POST", "/health"), ("DELETE", "/runs"), ("PATCH", "/"),
-                             ("OPTIONS", "/state"), ("GET", "/bind")):
+                             ("OPTIONS", "/state"), ("GET", "/bind"), ("GET", "/stop")):
             status, _, data = self.req(method, path, headers=self.token())
             self.assertEqual(status, 405, (method, path))
             self.assertIn("error", json.loads(data))
@@ -590,6 +590,31 @@ class TestBind(Base):
     def test_oversize_body_rejected(self):
         body = '{"session_id": "%s"}' % ("a" * 20000)
         self.assertEqual(self.req("POST", "/bind", body=body, headers=self.token())[0], 400)
+
+
+class TestStopEndpoint(Base):
+    def test_stop_requires_token_and_origin(self):
+        self.assertEqual(self.req("POST", "/stop")[0], 403)
+        self.assertEqual(self.req("POST", "/stop", headers={"X-Dash-Token": "wrong"})[0], 403)
+        h = dict(self.token(), Origin="http://evil.example")
+        self.assertEqual(self.req("POST", "/stop", headers=h)[0], 403)
+        self.assertFalse(self.app.stop_event.is_set())
+
+    def test_stop_shuts_down_server_cleanly(self):
+        status, headers, data = self.req("POST", "/stop", headers=self.token())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(data), {"stopping": True})
+        self.assertIn("Content-Security-Policy", headers)
+        self.assertTrue(self.app.stop_event.is_set())
+        self.assertIn("/stop", self.app.exit_reason)
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+
+    def test_index_has_stop_button_and_endpoint(self):
+        with open(os.path.join(DASH, "static", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('id="stop-dash"', html)
+        self.assertIn("fetchStatus('/stop'", html)
 
 
 class TestCollectorThread(Base):
@@ -890,6 +915,37 @@ class TestLaunchLogic(Base):
         with mock.patch.object(server, "probe", side_effect=RuntimeError("boom")):
             line = server.launch(self.opts(), 18765, self.state)
         self.assertEqual(line, "dashboard unavailable: boom")
+
+    def test_open_browser_uses_first_opener_silently(self):
+        with mock.patch("shutil.which", side_effect=lambda n: "/usr/bin/" + n if n == "xdg-open" else None), \
+                mock.patch.object(server.subprocess, "Popen") as popen:
+            self.assertTrue(server.open_browser("http://127.0.0.1:1/"))
+        args, kw = popen.call_args
+        self.assertEqual(args[0], ["/usr/bin/xdg-open", "http://127.0.0.1:1/"])
+        self.assertEqual((kw["stdout"], kw["stderr"]), (subprocess.DEVNULL, subprocess.DEVNULL))
+
+    def test_open_browser_never_raises(self):
+        with mock.patch("shutil.which", return_value=None):
+            self.assertFalse(server.open_browser("http://127.0.0.1:1/"))
+        with mock.patch("shutil.which", return_value="/usr/bin/xdg-open"), \
+                mock.patch.object(server.subprocess, "Popen", side_effect=OSError("boom")):
+            self.assertFalse(server.open_browser("http://127.0.0.1:1/"))
+
+    def test_main_open_flag(self):
+        for line, expect in (("http://127.0.0.1:1/", True),
+                             ("http://127.0.0.1:1/ (could not switch to this session: x)", True),
+                             ("dashboard unavailable: boom", False)):
+            with mock.patch.object(server, "launch", return_value=line), \
+                    mock.patch.object(server, "open_browser") as ob, \
+                    mock.patch("builtins.print"):
+                server.main(["--launch", "--open", "--state-dir", self.state])
+            self.assertEqual(ob.called, expect, line)
+            if expect:
+                ob.assert_called_once_with("http://127.0.0.1:1/")
+        with mock.patch.object(server, "launch", return_value="http://127.0.0.1:1/"), \
+                mock.patch.object(server, "open_browser") as ob, mock.patch("builtins.print"):
+            server.main(["--launch", "--state-dir", self.state])
+        ob.assert_not_called()
 
     def test_port_resolution(self):
         with mock.patch.dict(os.environ, {server.PORT_ENV: "9123"}):
