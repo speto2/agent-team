@@ -19,7 +19,7 @@ Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <m
   goal   what the team must finish (required)
   roles  optional; the team uses exactly these roles, in this wording; a role's own model and optional effort go in parentheses after it
   model  optional, last; a model and optional effort from references/host-mapping.md, for every role without its own
-  --dashboard  optional, a standalone word anywhere in the text; Claude Code and agy; starts a local live dashboard and prints its URL
+  --dashboard  optional, a standalone word anywhere in the text; Claude Code and agy; starts a local live dashboard, opens it in the system browser and prints its URL
 Example: /agent-team fix the failing date test roles: researcher, implementer, reviewer
 ```
 

@@ -88,8 +88,8 @@ c9_input=(
 )
 # Dashboard launch rules in references/dashboard.md
 c9_dash=(
-  '--launch --session "$CLAUDE_CODE_SESSION_ID"'
-  '--launch --host agy --session "$ANTIGRAVITY_CONVERSATION_ID"'
+  '--launch --open --session "$CLAUDE_CODE_SESSION_ID"'
+  '--launch --open --host agy --session "$ANTIGRAVITY_CONVERSATION_ID"'
   'dashboard unavailable: Claude Code and agy only'
   'never let it fail or stop the run'
 )
