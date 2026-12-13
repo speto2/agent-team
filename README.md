@@ -100,9 +100,12 @@ Other behavior:
 ```
 install.sh                      # link or unlink the skill for a host
 skills/agent-team/
-├── SKILL.md                    # the skill (host-agnostic)
+├── SKILL.md                    # core coordinator workflow (host-agnostic)
 └── references/
-    └── host-mapping.md         # capability to tool name, per host
+    ├── host-mapping.md         # capability to tool name, models, built-ins, and agy rules
+    ├── input-spec.md           # detailed input parsing, Usage block, and stop rules
+    ├── dashboard.md            # --dashboard launch commands per host
+    └── fix-loop.md             # 3-round fix loop procedure on failures
 dashboard/                      # opt-in live dashboard (--dashboard), Claude Code and agy; not linked by install.sh
 ├── README.md                   # start/stop, state dir, privacy, findings, collector contract
 ├── server.py                   # local HTTP server (127.0.0.1:8765), launch/stop, idle exit
@@ -157,10 +160,10 @@ All active checks (C1–C5, C7–C11) must pass:
 | C3 | `description:` starts with `Use when` and contains `/agent-team`. |
 | C4 | The frontmatter has `disable-model-invocation: true`. |
 | C5 | The frontmatter is at most 1024 characters. |
-| C7 | `SKILL.md` contains no host tool names or host-specific strings. |
-| C8 | `SKILL.md` links `references/host-mapping.md`. |
-| C9 | `SKILL.md` contains the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, and the model rules: split, stop conditions, value checks and the run rule, with plain-words removal before the roles split. It also checks the `## Baseline` section (before `## Run`), the reviewer ordering and brief, the `## Fix loop` rules (round definition, 3-round cap, no new subagent for a fix) and `rounds: <n>` in **Roles**. |
-| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, and the rows `agy` treats as cannot set. The model and effort values are checked only as backticked values on their bullets, so the list lives in one place. |
+| C7 | `SKILL.md` and the host-agnostic reference files (`input-spec.md`, `fix-loop.md`) contain no host tool names or host-specific strings. |
+| C8 | `SKILL.md` links `references/host-mapping.md`, `references/input-spec.md`, `references/dashboard.md`, and `references/fix-loop.md`, and each file exists. |
+| C9 | `SKILL.md` and its references contain the usage line, the plan table header with its Agent and Model columns, the custom-agent rules, the `Goal:` line, the Model cell rules, the `Role: <name>` heading, all five report labels, the model/input rules (with plain-words removal before the roles split), the `--dashboard` launch commands, the `## Baseline` section (before `## Run`), the reviewer ordering and brief, the `## Fix loop` rules (round definition, 3-round cap, no new subagent for a fix) and `rounds: <n>` in **Roles**. |
+| C10 | `host-mapping.md` lists every capability phrase, its Claude Code and `agy` tool names, the built-in agents to skip, the model and effort values, the rows `agy` treats as cannot set, and the `## On agy` rules. The model and effort values are checked only as backticked values on their bullets, so the list lives in one place. |
 | C11 | The check IDs the script runs match the IDs in this table and the range in the project tree comment. A missing `README.md` fails. |
 
 ## Testing tools
@@ -183,4 +186,4 @@ python3 tests/eval/run-evals.py --full              # also cases that spawn suba
 python3 tests/eval/run-evals.py -k per-role         # filter by name substring; --case NAME for an exact name
 ```
 
-Each case runs in a throwaway temp dir that holds a tiny git repo and a copy of the skill as a project skill. Claude runs with `--setting-sources project --strict-mcp-config`, so your global `CLAUDE.md`, user settings and hooks, and MCP servers stay out. It is not fully hermetic: user plugins (for example inline ones under `~/.claude/mods`) and auto-memory still load. Each run also has a per-case `--max-budget-usd` cap. The coordinator model is `haiku` unless you pass `--model`. Results are cached in `tests/eval/.cache/` (git-ignored), keyed by `SKILL.md`, `host-mapping.md`, the args, the model and the `claude` version, so an unchanged re-run costs nothing; use `--no-cache` to force a fresh run. Exit `0` when all pass, `1` on any failure, `2` on a runtime or usage error.
+Each case runs in a throwaway temp dir that holds a tiny git repo and a copy of the skill as a project skill. Claude runs with `--setting-sources project --strict-mcp-config`, so your global `CLAUDE.md`, user settings and hooks, and MCP servers stay out. It is not fully hermetic: user plugins (for example inline ones under `~/.claude/mods`) and auto-memory still load. Each run also has a per-case `--max-budget-usd` cap. The coordinator model is `haiku` unless you pass `--model`. Results are cached in `tests/eval/.cache/` (git-ignored), keyed by all files under `skills/agent-team/`, the args, the model and the `claude` version, so an unchanged re-run costs nothing; use `--no-cache` to force a fresh run. Exit `0` when all pass, `1` on any failure, `2` on a runtime or usage error.

@@ -47,11 +47,20 @@ If neither subagent tool exists, use the fallback in SKILL.md.
 ## No team features
 
 - Claude Code: never call `TeamCreate` or `TeamDelete`, and never pass `name` or `team_name` to `Agent`, even when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is set. Every role is a plain `Agent` subagent, messaged by its `agentId`.
-- agy: use only `invoke_subagent`; see "On agy" in SKILL.md.
+- agy: use only `invoke_subagent`; see `## On agy` below.
 
 ## Dashboard
 
-The `--dashboard` flag works on Claude Code and `agy`. On any other host, `SKILL.md` prints `dashboard unavailable: Claude Code and agy only` and the run goes on. See `dashboard/README.md`.
+The `--dashboard` flag works on Claude Code and `agy`. Launch commands and the unsupported-host line (`dashboard unavailable: Claude Code and agy only`) live in `references/dashboard.md`. See `dashboard/README.md`.
 
-- Claude Code: uses `Bash` (the "run a shell command" row), `$CLAUDE_CODE_SESSION_ID`, and transcript files under `~/.claude/projects/`. `SKILL.md` runs one `Bash` command that starts `dashboard/server.py`.
-- agy: uses `run_command` (with `BypassSandbox: true` since `server.py` binds `127.0.0.1:8765`, writes to `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard`, and detaches), `$ANTIGRAVITY_CONVERSATION_ID`, and `<ANTIGRAVITY_APP_DATA_DIR>/brain/<id>/.system_generated/logs/transcript.jsonl` (default `~/.gemini/antigravity-cli/brain`). `SKILL.md` runs one `run_command` call that starts `dashboard/server.py --host agy`.
+- Claude Code: uses `Bash` (the "run a shell command" row), `$CLAUDE_CODE_SESSION_ID`, and transcript files under `~/.claude/projects/`. `references/dashboard.md` runs one `Bash` command that starts `dashboard/server.py`.
+- agy: uses `run_command` (with `BypassSandbox: true` since `server.py` binds `127.0.0.1:8765`, writes to `${XDG_STATE_HOME:-~/.local/state}/agent-team-dashboard`, and detaches), `$ANTIGRAVITY_CONVERSATION_ID`, and `<ANTIGRAVITY_APP_DATA_DIR>/brain/<id>/.system_generated/logs/transcript.jsonl` (default `~/.gemini/antigravity-cli/brain`). `references/dashboard.md` runs one `run_command` call that starts `dashboard/server.py --host agy`.
+
+## On agy
+
+Apply this section only when running on agy; ignore it on Claude Code.
+
+- **Subagent dispatch wins over general rules.** Use `start a subagent` and `start a read-only subagent` in the shared workspace rather than external multi-agent orchestration rules, and do not start an exploratory subagent before printing `Team plan` or beyond the planned roles.
+- **Model and effort.** `agy` supports setting a subagent model from `## Model and effort values` above but has no subagent effort setting, so any effort word in a spec stops under `Allowed on this host:`. When no model is given and user instructions set none, prefer the host's `inherit` default unless a smaller listed model fits a small or read-only role.
+- **Custom agents.** `agy`'s agent list gives names and descriptions without per-agent tool lists; assign a listed custom agent only to a read-only role (or when its description confirms write access), and use `default` for write roles.
+- **Formatting.** Style, brevity, or trailing-note rules never omit, merge, or reformat `Team plan`, `Goal:`, the table, `Role: <name>`, or the five **Final report** labels.
