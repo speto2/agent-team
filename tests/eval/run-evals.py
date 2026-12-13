@@ -23,7 +23,7 @@ Usage:
   --max-total  stop launching new live cases once summed cost reaches USD
   --no-cache   ignore and overwrite cached captures
 
-Cache: tests/eval/.cache/<sha256>.jsonl, key = SKILL.md + host-mapping.md + args
+Cache: tests/eval/.cache/<sha256>.jsonl, key = skills/agent-team/* + args
 + kind + model + `claude --version`. A cache hit spends nothing.
 
 Hermetic setup: cwd is a temp dir with a tiny git repo (calc.py + failing test)
@@ -160,11 +160,15 @@ def claude_version():
 
 def cache_key(case, model, version):
     h = hashlib.sha256()
-    for f in (os.path.join(SKILL, "SKILL.md"),
-              os.path.join(SKILL, "references", "host-mapping.md")):
-        with open(f, "rb") as fh:
-            h.update(fh.read())
-        h.update(b"\0")
+    for root, dirs, files in os.walk(SKILL):
+        dirs.sort()
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, SKILL)
+            h.update(rel.encode() + b"\0")
+            with open(full, "rb") as fh:
+                h.update(fh.read())
+            h.update(b"\0")
     for part in (case["args"], case["kind"], model, version):
         h.update(part.encode() + b"\0")
     # claude flags (budget excluded) and fixture code: changing either must not reuse old captures

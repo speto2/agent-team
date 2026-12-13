@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Static check of an agent-team skill folder against the PLAN.md Shared contract (K1-K8).
-# Checks: C1-C5 SKILL.md frontmatter; C7 no host tool names; C8 mapping link; C9 required SKILL.md text;
+# Checks: C1-C5 SKILL.md frontmatter; C7 no host tool names in host-agnostic skill files;
+#   C8 reference links and files; C9 required contract text across SKILL.md and references;
 #   C10 required host-mapping.md text (model/effort value lists are not repeated here, only their bullets);
 #   C11 README drift (check IDs run = README table = README tree comment; missing README fails).
 # Usage: bash check-agent-team.sh <skill-dir>
@@ -15,6 +16,9 @@ fi
 dir="$1"
 skill="$dir/SKILL.md"
 map="$dir/references/host-mapping.md"
+input_ref="$dir/references/input-spec.md"
+dash_ref="$dir/references/dashboard.md"
+fix_ref="$dir/references/fix-loop.md"
 fails=0
 
 pass() { echo "PASS $1"; }
@@ -50,40 +54,53 @@ k7=(
   'never pass `name` or `team_name` to `Agent`' 'never call `TeamCreate`' '## No team features'
   '`general-purpose`, `Explore`, `Plan`, `claude`, `claude-code-guide`, `statusline-setup`'
   '`self`, `research`, `image-generator`'
-)
-# K3 start, K4 literals, K5 headings in order
-c9=(
-  'Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]' '| Role | Agent | Model | Task | Output |' 'Role: <name>'
-  '**Result**' '**Roles**' '**Conflicts resolved**' '**Verification**' '**Unverified, failed or left**'
-  '`<model>, effort <effort>`' '`environment default` when nothing sets a model' 'Append `(ignored: host cannot set it)` to a cell that names a model'
-  'set a subagent model on every subagent from its row' 'set a subagent effort when its row has one' 'Allowed on this host:'
-  'A row with `environment default` or `agent default` sets neither.' 'in this order: its own spec, the model spec'
-  'A spec counts as a whole' 'only when the host can set a model and not in the fallback'
-  'If an item ends in `(...)`, the text inside is that role' 'keeping the first-seen order and the first item'
-  'a role item has a spec but no name' 'the plain-words spec, effort included, is dropped'
-  'split it at the last ` model:`' 'has more than two words'
-  'a first word that is not one of its models' 'a model and optional effort from references/host-mapping.md'
-  'If the host can set a model or effort and a spec has'
-  'Allowed values:' 'Goal: <goal>'
-  'Before the roles split, remove that plain-words phrase wherever it appears' 'even when ` model:` gives the spec'
-  'Per-role models go in roles:, for example roles: reviewer (<model>).' 'clearly ask only some of the subagents'
-  'give a spec of that effort alone' 'close to a listed model name'
-  'and the text before is the goal'
-  'match every listed value case-insensitively' 'pass and print each value as written there'
-  'is not a model listed for any host' 'it has a second word that is not an effort listed there'
-  'If the host can list custom agents' 'limits who may start it' 'Choose roles from the goal first'
-  'may only get a custom agent with tools to write and edit files'
-  'cannot run a shell command, you run the real checks yourself'
-  'If no custom agent clearly fits a role, use the default agent.'
-  'never print a built-in agent'"'"'s name there'
-  'never add a role, rename a role' 'In the fallback, use no custom agent.'
-  'takes only the first two' '`agent default`' 'start a custom agent with that name'
-  'overrides the agent' 'fails to start' 'each role'"'"'s agent, output, status and `rounds: <n>`'
   '## On agy' 'ignore it on Claude Code'
-  '## Baseline' 'Baseline: <each check and its result>' '`Baseline: none`'
-  'starts after every role that changes files has finished' 'not the other roles'"'"' reports'
-  '## Fix loop' 'already failed in the baseline is not a failure' 'Never start a new subagent for a fix'
-  'One round is one message sent back to a role' 'at most 3 rounds'
+)
+# K3-K5 & core contract literals in SKILL.md
+c9_skill=(
+  '| Role | Agent | Model | Task | Output |' 'Goal: <goal>' 'Role: <name>'
+  '**Result**' '**Roles**' '**Conflicts resolved**' '**Verification**' '**Unverified, failed or left**'
+  '`<model>, effort <effort>`' '`agent default`' '`environment default`' '`(ignored: host cannot set it)`'
+  '`list custom agents`' 'write and edit tools' 'never print a built-in name' 'none (fallback)'
+  'A spec counts as a whole' 'only when the host can set a model and not in fallback'
+  'starts after every role that changes files finishes' 'not the other roles'"'"' reports'
+  '## Baseline' '`Baseline: <each check and its result>`' '`Baseline: none`'
+  '## Run' 'No team features' '`start a read-only subagent`' '`start a custom agent`'
+  '`set a subagent model`' '`set a subagent effort`' 'fails to start' 'overrides the agent'
+  '## Fix loop' 'never start a new subagent unless messaging fails' 'max 3 rounds/role'
+  '`rounds: <n>`'
+)
+# Input parsing and stop rules in references/input-spec.md
+c9_input=(
+  'Usage: /agent-team <goal> [roles: <role> [(<model> [<effort>])], ...] [model: <model> [<effort>]]'
+  'standalone word `--dashboard`'
+  'split it at the last ` model:`' 'split it at the last ` roles:`'
+  'close to a listed model name' 'give a spec of that effort alone'
+  'the plain-words spec, effort included, is dropped'
+  'remove that plain-words phrase wherever it appears' 'even when ` model:` gives the spec'
+  'match every listed value case-insensitively' 'pass and print each value as written there'
+  'If an item ends in `(...)`, the text inside is that role' 'keeping the first-seen order and the first item'
+  'a role item has a spec but no name' 'has more than two words'
+  'clearly ask only some of the subagents'
+  'Per-role models go in roles:, for example roles: reviewer (<model>).'
+  'Allowed on this host:' 'Allowed values:'
+  'is not a model listed for any host' 'it has a second word that is not an effort listed there'
+)
+# Dashboard launch rules in references/dashboard.md
+c9_dash=(
+  '--launch --open --session "$CLAUDE_CODE_SESSION_ID"'
+  '--launch --open --host agy --session "$ANTIGRAVITY_CONVERSATION_ID"'
+  'dashboard unavailable: Claude Code and agy only'
+  'never let it fail or stop the run'
+)
+# Fix loop procedure in references/fix-loop.md
+c9_fix=(
+  'already failed in the baseline is not a failure'
+  'exact failing output'
+  'One round is one message sent back to a role'
+  'at most 3 rounds'
+  'Never start a new subagent for a fix'
+  'redo the role'"'"'s work yourself'
 )
 
 # missing_in FILE PATTERN... : print each pattern not found as a fixed string, space-separated
@@ -144,26 +161,45 @@ else
 
   # C6 removed (500-word cap lifted 2026-11-30)
 
-  # C7
+  # C7: no forbidden host strings in SKILL.md or host-agnostic reference files
   found=""
-  for p in "${k6[@]}"; do
-    grep -qF -- "$p" "$skill" && found="$found [$p]"
+  for f in "$skill" "$input_ref" "$fix_ref"; do
+    [ -f "$f" ] || continue
+    for p in "${k6[@]}"; do
+      grep -qF -- "$p" "$f" && found="$found [$(basename "$f"):$p]"
+    done
   done
   if [ -z "$found" ]; then pass C7; else fail C7 "forbidden strings found:$found"; fi
 
-  # C8
-  if grep -qF -- 'references/host-mapping.md' "$skill"; then
-    pass C8
-  else
-    fail C8 "missing 'references/host-mapping.md'"
-  fi
+  # C8: SKILL.md links all reference files and each file exists
+  miss_ref=""
+  for r in 'references/host-mapping.md' 'references/input-spec.md' 'references/dashboard.md' 'references/fix-loop.md'; do
+    grep -qF -- "$r" "$skill" || miss_ref="$miss_ref [link:$r]"
+    [ -f "$dir/$r" ] || miss_ref="$miss_ref [file:$r]"
+  done
+  if [ -z "$miss_ref" ]; then pass C8; else fail C8 "missing:$miss_ref"; fi
 
-  # C9
-  miss=$(missing_in "$skill" "${c9[@]}")
-  # plain-words removal must come before the roles split
-  pw=$(grep -nF -- 'remove that plain-words phrase' "$skill" | head -n 1 | cut -d: -f1)
-  rs=$(grep -nF -- 'split it at the last ` roles:`' "$skill" | head -n 1 | cut -d: -f1)
-  if [ -n "$pw" ] && [ -n "$rs" ] && [ "$pw" -ge "$rs" ]; then miss="$miss [plain-words removal after roles split]"; fi
+  # C9: required contract text across SKILL.md and references
+  miss=$(missing_in "$skill" "${c9_skill[@]}")
+  if [ -f "$input_ref" ]; then
+    miss="$miss$(missing_in "$input_ref" "${c9_input[@]}")"
+    # plain-words removal must come before the roles split
+    pw=$(grep -nF -- 'remove that plain-words phrase' "$input_ref" | head -n 1 | cut -d: -f1)
+    rs=$(grep -nF -- 'split it at the last ` roles:`' "$input_ref" | head -n 1 | cut -d: -f1)
+    if [ -n "$pw" ] && [ -n "$rs" ] && [ "$pw" -ge "$rs" ]; then miss="$miss [plain-words removal after roles split]"; fi
+  else
+    miss="$miss [missing $input_ref]"
+  fi
+  if [ -f "$dash_ref" ]; then
+    miss="$miss$(missing_in "$dash_ref" "${c9_dash[@]}")"
+  else
+    miss="$miss [missing $dash_ref]"
+  fi
+  if [ -f "$fix_ref" ]; then
+    miss="$miss$(missing_in "$fix_ref" "${c9_fix[@]}")"
+  else
+    miss="$miss [missing $fix_ref]"
+  fi
   # the baseline runs before any role starts
   bl=$(grep -nx -- '## Baseline' "$skill" | head -n 1 | cut -d: -f1)
   rn=$(grep -nx -- '## Run' "$skill" | head -n 1 | cut -d: -f1)

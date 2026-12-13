@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference parser for the "## Input" section of skills/agent-team/SKILL.md.
+"""Reference parser for the input rules of skills/agent-team (references/input-spec.md).
 
 This is the TEST ANSWER KEY, not a runtime dependency of the skill: the skill
 is parsed by the LLM at run time; this file pins down what the rules mean so
@@ -57,19 +57,21 @@ ROOT = Path(__file__).resolve().parent.parent
 MAPPING = ROOT / "skills/agent-team/references/host-mapping.md"
 CASES = Path(__file__).resolve().parent / "spec-cases.tsv"
 SKILL = ROOT / "skills/agent-team/SKILL.md"
+INPUT_SPEC = ROOT / "skills/agent-team/references/input-spec.md"
+DASHBOARD_REF = ROOT / "skills/agent-team/references/dashboard.md"
 GROUP_SUBJECTS = {"agents", "subagents", "sub-agents", "team", "everyone", "all"}
 
 
 def load_lines():
-    """Exact stop lines, read from SKILL.md so they never drift."""
-    if not SKILL.is_file():
-        sys.exit(f"parse-spec: cannot find {SKILL}")
-    found = re.findall(r"then (?:the )?line `([^`]+)`", SKILL.read_text(encoding="utf-8"))
+    """Exact stop lines, read from references/input-spec.md so they never drift."""
+    if not INPUT_SPEC.is_file():
+        sys.exit(f"parse-spec: cannot find {INPUT_SPEC}")
+    found = re.findall(r"then (?:the )?line `([^`]+)`", INPUT_SPEC.read_text(encoding="utf-8"))
     pick = {}
     for key, prefix in (("per_role", "Per-role models go in"), ("host", "Allowed on"), ("values", "Allowed values:")):
         hit = [f for f in found if f.startswith(prefix)]
         if not hit:
-            sys.exit(f"parse-spec: no stop line starting {prefix!r} in {SKILL}")
+            sys.exit(f"parse-spec: no stop line starting {prefix!r} in {INPUT_SPEC}")
         pick[key] = hit[0]
     return pick
 
@@ -79,10 +81,12 @@ PER_ROLE_LINE = LINES["per_role"]
 
 
 def load_dashboard_note():
-    """The line printed for --dashboard on a host that is neither Claude Code nor agy, read from SKILL.md."""
-    m = re.search(r"any other host, print `(dashboard unavailable: [^`]+)`", SKILL.read_text(encoding="utf-8"))
+    """The line printed for --dashboard on a host that is neither Claude Code nor agy, read from references/dashboard.md."""
+    if not DASHBOARD_REF.is_file():
+        sys.exit(f"parse-spec: cannot find {DASHBOARD_REF}")
+    m = re.search(r"any other host, print `(dashboard unavailable: [^`]+)`", DASHBOARD_REF.read_text(encoding="utf-8"))
     if not m:
-        sys.exit(f"parse-spec: no 'any other host, print `dashboard unavailable: ...`' in {SKILL}")
+        sys.exit(f"parse-spec: no 'any other host, print `dashboard unavailable: ...`' in {DASHBOARD_REF}")
     return m.group(1)
 
 
